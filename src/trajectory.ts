@@ -1,22 +1,27 @@
 import {
   ATMO_HEIGHT,
+  BodyId,
   CD_DEFAULT,
+  R_MOON,
   R_PLANET,
+  SOI_MOON,
   getAirDensity,
-  getGravityAccel
+  getGravityAccel,
+  getMoonState
 } from './physics';
 
 export interface TrajectoryPoint {
   x: number;
   y: number;
-  r: number;
+  inMoonSoi: boolean;
 }
 
 export interface PredictedTrajectory {
   points: TrajectoryPoint[];
-  apoapsisPoint: { x: number; y: number; alt: number } | null;
-  periapsisPoint: { x: number; y: number; alt: number } | null;
-  crashPoint: { x: number; y: number } | null;
+  apoapsisPoint: { x: number; y: number; alt: number; body: BodyId } | null;
+  periapsisPoint: { x: number; y: number; alt: number; body: BodyId } | null;
+  crashPoint: { x: number; y: number; body: BodyId } | null;
+  moonEncounterPoint: { x: number; y: number } | null;
 }
 
 function accelAt(
@@ -24,19 +29,20 @@ function accelAt(
   y: number,
   vx: number,
   vy: number,
-  mass: number
+  mass: number,
+  t: number
 ): { ax: number; ay: number } {
-  const { gx, gy, r } = getGravityAccel(x, y);
+  const { gx, gy, rEarth } = getGravityAccel(x, y, t);
   let ax = gx;
   let ay = gy;
 
-  const alt = r - R_PLANET;
+  const alt = rEarth - R_PLANET;
   if (alt < ATMO_HEIGHT && alt >= 0) {
     const rho = getAirDensity(alt);
     const speed2 = vx * vx + vy * vy;
     const speed = Math.sqrt(speed2);
     if (speed > 0.01 && mass > 0) {
-      const dragAccel = (0.5 * rho * speed2 * CD_DEFAULT * 4.0) / mass;
+      const dragAccel = (0.5 * rho * speed2 * CD_DEFAULT * 3.8) / mass;
       ax -= (vx / speed) * dragAccel;
       ay -= (vy / speed) * dragAccel;
     }
@@ -50,9 +56,10 @@ function rk4Step(
   vx: number,
   vy: number,
   mass: number,
+  t: number,
   dt: number
 ): { x: number; y: number; vx: number; vy: number } {
-  const a1 = accelAt(x, y, vx, vy, mass);
+  const a1 = accelAt(x, y, vx, vy, mass, t);
   const k1x = vx;
   const k1y = vy;
   const k1vx = a1.ax;
@@ -62,7 +69,7 @@ function rk4Step(
   const y2 = y + 0.5 * dt * k1y;
   const vx2 = vx + 0.5 * dt * k1vx;
   const vy2 = vy + 0.5 * dt * k1vy;
-  const a2 = accelAt(x2, y2, vx2, vy2, mass);
+  const a2 = accelAt(x2, y2, vx2, vy2, mass, t + 0.5 * dt);
   const k2x = vx2;
   const k2y = vy2;
   const k2vx = a2.ax;
@@ -72,7 +79,7 @@ function rk4Step(
   const y3 = y + 0.5 * dt * k2y;
   const vx3 = vx + 0.5 * dt * k2vx;
   const vy3 = vy + 0.5 * dt * k2vy;
-  const a3 = accelAt(x3, y3, vx3, vy3, mass);
+  const a3 = accelAt(x3, y3, vx3, vy3, mass, t + 0.5 * dt);
   const k3x = vx3;
   const k3y = vy3;
   const k3vx = a3.ax;
@@ -82,7 +89,7 @@ function rk4Step(
   const y4 = y + dt * k3y;
   const vx4 = vx + dt * k3vx;
   const vy4 = vy + dt * k3vy;
-  const a4 = accelAt(x4, y4, vx4, vy4, mass);
+  const a4 = accelAt(x4, y4, vx4, vy4, mass, t + dt);
   const k4x = vx4;
   const k4y = vy4;
   const k4vx = a4.ax;
@@ -101,98 +108,133 @@ export function predictTrajectoryRK4(
   startY: number,
   startVx: number,
   startVy: number,
-  mass: number
+  mass: number,
+  worldTime: number
 ): PredictedTrajectory {
-  const speed0 = Math.hypot(startVx, startVy);
-  if (speed0 < 1.5) {
+  const moon0 = getMoonState(worldTime);
+  const startInMoon = Math.hypot(startX - moon0.x, startY - moon0.y) < SOI_MOON;
+  const relSpeed0 = startInMoon
+    ? Math.hypot(startVx - moon0.vx, startVy - moon0.vy)
+    : Math.hypot(startVx, startVy);
+
+  if (relSpeed0 < 1.5) {
     return {
       points: [],
       apoapsisPoint: null,
       periapsisPoint: null,
-      crashPoint: null
+      crashPoint: null,
+      moonEncounterPoint: null
     };
   }
 
-  const points: TrajectoryPoint[] = [{ x: startX, y: startY, r: Math.hypot(startX, startY) }];
+  const points: TrajectoryPoint[] = [{ x: startX, y: startY, inMoonSoi: startInMoon }];
   let x = startX;
   let y = startY;
   let vx = startVx;
   let vy = startVy;
+  let t = worldTime;
 
-  let apoapsisPoint: { x: number; y: number; alt: number } | null = null;
-  let periapsisPoint: { x: number; y: number; alt: number } | null = null;
-  let crashPoint: { x: number; y: number } | null = null;
+  let apoapsisPoint: { x: number; y: number; alt: number; body: BodyId } | null = null;
+  let periapsisPoint: { x: number; y: number; alt: number; body: BodyId } | null = null;
+  let crashPoint: { x: number; y: number; body: BodyId } | null = null;
+  let moonEncounterPoint: { x: number; y: number } | null = null;
 
-  let prevRDotV = x * vx + y * vy;
+  const getRel = (px: number, py: number, pvx: number, pvy: number, pt: number) => {
+    const m = getMoonState(pt);
+    const rMoon = Math.hypot(px - m.x, py - m.y);
+    if (rMoon < SOI_MOON) {
+      const rx = px - m.x;
+      const ry = py - m.y;
+      return {
+        body: 'MOON' as BodyId,
+        r: rMoon,
+        alt: rMoon - R_MOON,
+        rDotV: rx * (pvx - m.vx) + ry * (pvy - m.vy),
+        theta: Math.atan2(ry, rx)
+      };
+    }
+    const rEarth = Math.hypot(px, py);
+    return {
+      body: 'EARTH' as BodyId,
+      r: rEarth,
+      alt: rEarth - R_PLANET,
+      rDotV: px * pvx + py * pvy,
+      theta: Math.atan2(py, px)
+    };
+  };
+
+  let prev = getRel(x, y, vx, vy, t);
   let sweptAngle = 0;
-  let prevTheta = Math.atan2(y, x);
 
-  const maxSteps = 320;
+  const maxSteps = 340;
   for (let i = 0; i < maxSteps; i++) {
-    const rCurr = Math.hypot(x, y);
-    const alt = rCurr - R_PLANET;
-    // Adaptive RK4 step size: finer in atmosphere, larger in space
-    const dt = alt < ATMO_HEIGHT ? 1.5 : Math.min(8.0, 2.0 + alt / 12000);
+    const dt =
+      prev.body === 'EARTH' && prev.alt < ATMO_HEIGHT
+        ? 1.5
+        : prev.body === 'MOON'
+          ? Math.min(5.0, 1.5 + prev.alt / 5000)
+          : Math.min(10.0, 2.0 + prev.alt / 15000);
 
-    const next = rk4Step(x, y, vx, vy, mass, dt);
-    const rNext = Math.hypot(next.x, next.y);
+    const next = rk4Step(x, y, vx, vy, mass, t, dt);
+    const tNext = t + dt;
+    const moonNext = getMoonState(tNext);
+    const rEarthNext = Math.hypot(next.x, next.y);
+    const rMoonNext = Math.hypot(next.x - moonNext.x, next.y - moonNext.y);
 
-    if (rNext <= R_PLANET) {
-      // Interpolate impact point on planet surface
-      const t = (R_PLANET - rCurr) / (rNext - rCurr || -1);
-      const ix = x + (next.x - x) * Math.max(0, Math.min(1, t));
-      const iy = y + (next.y - y) * Math.max(0, Math.min(1, t));
-      points.push({ x: ix, y: iy, r: R_PLANET });
-      crashPoint = { x: ix, y: iy };
+    if (rEarthNext <= R_PLANET) {
+      const rEarthPrev = Math.hypot(x, y);
+      const frac = Math.max(0, Math.min(1, (R_PLANET - rEarthPrev) / (rEarthNext - rEarthPrev || -1)));
+      const ix = x + (next.x - x) * frac;
+      const iy = y + (next.y - y) * frac;
+      points.push({ x: ix, y: iy, inMoonSoi: false });
+      crashPoint = { x: ix, y: iy, body: 'EARTH' };
       break;
     }
 
-    const rDotV = next.x * next.vx + next.y * next.vy;
-
-    // Detect Apoapsis (rDotV crosses + to -)
-    if (prevRDotV > 0 && rDotV <= 0 && !apoapsisPoint) {
-      apoapsisPoint = {
-        x: next.x,
-        y: next.y,
-        alt: rNext - R_PLANET
-      };
+    if (rMoonNext <= R_MOON) {
+      points.push({ x: next.x, y: next.y, inMoonSoi: true });
+      crashPoint = { x: next.x, y: next.y, body: 'MOON' };
+      break;
     }
 
-    // Detect Periapsis (rDotV crosses - to +)
-    if (prevRDotV < 0 && rDotV >= 0 && !periapsisPoint) {
-      periapsisPoint = {
-        x: next.x,
-        y: next.y,
-        alt: rNext - R_PLANET
-      };
+    const cur = getRel(next.x, next.y, next.vx, next.vy, tNext);
+
+    if (!startInMoon && cur.body === 'MOON' && !moonEncounterPoint) {
+      moonEncounterPoint = { x: next.x, y: next.y };
     }
 
-    points.push({ x: next.x, y: next.y, r: rNext });
+    if (cur.body === prev.body) {
+      if (prev.rDotV > 0 && cur.rDotV <= 0 && !apoapsisPoint) {
+        apoapsisPoint = { x: next.x, y: next.y, alt: cur.alt, body: cur.body };
+      }
+      if (prev.rDotV < 0 && cur.rDotV >= 0 && !periapsisPoint) {
+        periapsisPoint = { x: next.x, y: next.y, alt: cur.alt, body: cur.body };
+      }
 
-    const theta = Math.atan2(next.y, next.x);
-    let dTheta = theta - prevTheta;
-    if (dTheta > Math.PI) dTheta -= Math.PI * 2;
-    if (dTheta < -Math.PI) dTheta += Math.PI * 2;
-    sweptAngle += Math.abs(dTheta);
-    prevTheta = theta;
+      let dTheta = cur.theta - prev.theta;
+      if (dTheta > Math.PI) dTheta -= Math.PI * 2;
+      if (dTheta < -Math.PI) dTheta += Math.PI * 2;
+      sweptAngle += Math.abs(dTheta);
+    }
+
+    points.push({ x: next.x, y: next.y, inMoonSoi: cur.body === 'MOON' });
 
     x = next.x;
     y = next.y;
     vx = next.vx;
     vy = next.vy;
-    prevRDotV = rDotV;
+    t = tNext;
+    prev = cur;
 
-    // Stop once we've completed a full orbit
-    if (sweptAngle > Math.PI * 2.05) {
-      break;
-    }
+    if (sweptAngle > Math.PI * 2.08) break;
   }
 
   return {
     points,
     apoapsisPoint,
     periapsisPoint,
-    crashPoint
+    crashPoint,
+    moonEncounterPoint
   };
 }
 
@@ -204,18 +246,30 @@ export function renderTrajectory(
   if (traj.points.length < 2) return;
 
   ctx.save();
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+
+  // Draw segments colored by Earth vs Moon SOI
+  let curMoon = traj.points[0].inMoonSoi;
   ctx.beginPath();
   const p0 = worldToScreen(traj.points[0].x, traj.points[0].y);
   ctx.moveTo(p0.sx, p0.sy);
 
   for (let i = 1; i < traj.points.length; i++) {
-    const p = worldToScreen(traj.points[i].x, traj.points[i].y);
-    ctx.lineTo(p.sx, p.sy);
+    const pt = traj.points[i];
+    const sp = worldToScreen(pt.x, pt.y);
+    if (pt.inMoonSoi !== curMoon) {
+      ctx.lineTo(sp.sx, sp.sy);
+      ctx.strokeStyle = curMoon ? 'rgba(250, 204, 21, 0.9)' : 'rgba(56, 189, 248, 0.82)';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(sp.sx, sp.sy);
+      curMoon = pt.inMoonSoi;
+    } else {
+      ctx.lineTo(sp.sx, sp.sy);
+    }
   }
-
-  ctx.strokeStyle = traj.crashPoint ? 'rgba(56, 189, 248, 0.7)' : 'rgba(56, 189, 248, 0.85)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = curMoon ? 'rgba(250, 204, 21, 0.9)' : 'rgba(56, 189, 248, 0.82)';
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -223,7 +277,8 @@ export function renderTrajectory(
     wx: number,
     wy: number,
     label: string,
-    color: string
+    color: string,
+    yOffset = 0
   ) => {
     const { sx, sy } = worldToScreen(wx, wy);
     ctx.beginPath();
@@ -234,17 +289,18 @@ export function renderTrajectory(
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    const ly = sy + yOffset;
     ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const textW = ctx.measureText(label).width;
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
-    ctx.fillRect(sx + 8, sy - 9, textW + 8, 18);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+    ctx.fillRect(sx + 8, ly - 9, textW + 8, 18);
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
-    ctx.strokeRect(sx + 8, sy - 9, textW + 8, 18);
+    ctx.strokeRect(sx + 8, ly - 9, textW + 8, 18);
     ctx.fillStyle = color;
-    ctx.fillText(label, sx + 12, sy);
+    ctx.fillText(label, sx + 12, ly);
   };
 
   if (traj.apoapsisPoint) {
@@ -252,7 +308,8 @@ export function renderTrajectory(
       traj.apoapsisPoint.x,
       traj.apoapsisPoint.y,
       `Ap ${(traj.apoapsisPoint.alt / 1000).toFixed(1)}km`,
-      '#38bdf8'
+      '#38bdf8',
+      -8
     );
   }
 
@@ -261,7 +318,18 @@ export function renderTrajectory(
       traj.periapsisPoint.x,
       traj.periapsisPoint.y,
       `Pe ${(traj.periapsisPoint.alt / 1000).toFixed(1)}km`,
-      '#34d399'
+      '#34d399',
+      0
+    );
+  }
+
+  if (traj.moonEncounterPoint) {
+    drawMarker(
+      traj.moonEncounterPoint.x,
+      traj.moonEncounterPoint.y,
+      'LUNA SOI',
+      '#facc15',
+      0
     );
   }
 
@@ -276,7 +344,13 @@ export function renderTrajectory(
     ctx.lineTo(sx - 5, sy + 5);
     ctx.stroke();
 
-    drawMarker(traj.crashPoint.x, traj.crashPoint.y, 'IMPACT', '#f87171');
+    drawMarker(
+      traj.crashPoint.x,
+      traj.crashPoint.y,
+      traj.crashPoint.body === 'MOON' ? 'MOON IMPACT' : 'IMPACT',
+      '#f87171',
+      16
+    );
   }
 
   ctx.restore();

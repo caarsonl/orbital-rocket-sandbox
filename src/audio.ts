@@ -20,7 +20,6 @@ export class RocketAudio {
 
       this.ctx = new AudioCtx();
 
-      // Create 2-second brown/pink-ish noise buffer for rocket engine rumble
       const bufferSize = this.ctx.sampleRate * 2;
       const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -68,11 +67,10 @@ export class RocketAudio {
       this.gainNode.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
       return;
     }
-    const clamped = Math.min(1.5, Math.max(0, thrustRatio));
-    // Sound attenuates slightly in vacuum, though cockpit rumble remains
+    const clamped = Math.min(1.8, Math.max(0, thrustRatio));
     const atmoBoost = 0.45 + 0.55 * Math.min(1, airDensityRatio);
-    const targetGain = Math.min(0.28, clamped * 0.22 * atmoBoost);
-    const targetFreq = 120 + clamped * 280 * atmoBoost;
+    const targetGain = Math.min(0.28, clamped * 0.2 * atmoBoost);
+    const targetFreq = 120 + clamped * 260 * atmoBoost;
 
     this.gainNode.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.05);
     this.filterNode.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.05);
@@ -86,18 +84,14 @@ export class RocketAudio {
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
-
-      gain.gain.setValueAtTime(0.25, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-
+      osc.frequency.exponentialRampToValueAtTime(52, now + 0.16);
+      gain.gain.setValueAtTime(0.26, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.17);
-    } catch {
-      // Ignore audio errors
-    }
+      osc.stop(now + 0.19);
+    } catch {}
   }
 
   public playStageClick(): void {
@@ -107,18 +101,50 @@ export class RocketAudio {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(620, now);
-      osc.frequency.exponentialRampToValueAtTime(320, now + 0.06);
-
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.exponentialRampToValueAtTime(340, now + 0.06);
       gain.gain.setValueAtTime(0.1, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-
       osc.connect(gain);
       gain.connect(this.ctx.destination);
       osc.start(now);
       osc.stop(now + 0.08);
-    } catch {
-      // Ignore
-    }
+    } catch {}
+  }
+
+  public playExplosion(): void {
+    if (!this.ctx || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    } catch {}
+  }
+
+  public playChute(): void {
+    if (!this.ctx || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } catch {}
   }
 }

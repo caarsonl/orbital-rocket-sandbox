@@ -1,6 +1,6 @@
 import { PARTS_CATALOG, PX_PER_METER, PlacedPart } from './parts';
 
-export const R_PLANET = 60000; // m
+export const R_PLANET = 60000; // m (Earth)
 export const G0 = 9.81; // m/s^2
 export const MU = G0 * R_PLANET * R_PLANET; // 3.5316e10 m^3/s^2
 export const ATMO_HEIGHT = 7000; // m
@@ -8,48 +8,74 @@ export const SCALE_HEIGHT = 1200; // m
 export const RHO_0 = 1.225; // kg/m^3
 export const CD_DEFAULT = 0.25;
 
+// Orbiting Moon (Luna)
+export const R_MOON = 14000; // m
+export const G_MOON = 2.2; // m/s^2
+export const MU_MOON = G_MOON * R_MOON * R_MOON; // 4.312e8 m^3/s^2
+export const MOON_ORBIT_R = 220000; // m from Earth center
+export const MOON_OMEGA = Math.sqrt(MU / (MOON_ORBIT_R * MOON_ORBIT_R * MOON_ORBIT_R)); // rad/s
+export const MOON_START_ANGLE = 0.52; // ~30 deg ahead of launchpad (+X/+Y quadrant)
+export const SOI_MOON = 46000; // m
+
 export type FlightState = 'PRE_LAUNCH' | 'IN_FLIGHT' | 'LANDED' | 'CRASHED';
+export type SasMode = 'OFF' | 'HOLD' | 'PROGRADE' | 'RETROGRADE' | 'RADIAL_UP';
+export type BodyId = 'EARTH' | 'MOON';
+
+export interface MoonState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+}
+
+export function getMoonState(worldTime: number): MoonState {
+  const theta = MOON_START_ANGLE + MOON_OMEGA * worldTime;
+  const x = Math.cos(theta) * MOON_ORBIT_R;
+  const y = Math.sin(theta) * MOON_ORBIT_R;
+  const speed = MOON_OMEGA * MOON_ORBIT_R;
+  const vx = -Math.sin(theta) * speed;
+  const vy = Math.cos(theta) * speed;
+  return { x, y, vx, vy, angle: theta };
+}
 
 export interface Vessel {
   id: string;
   isPlayer: boolean;
   parts: PlacedPart[];
-  /** World X of CoM (m) */
   x: number;
-  /** World Y of CoM (m) */
   y: number;
-  /** World velocity X (m/s) */
   vx: number;
-  /** World velocity Y (m/s) */
   vy: number;
-  /** Heading angle in radians (0 = +Y up, + = clockwise/East) */
   angle: number;
-  /** Angular velocity in rad/s (+ = clockwise) */
   omega: number;
-  /** Throttle 0..1 */
   throttle: number;
-  /** Pilot rotation input -1..1 (A = -1, D = +1) */
   gimbalInput: number;
-  /** Current gimbal deflection in radians */
   gimbalAngle: number;
-  /** Center of Mass in VAB local px */
   comPxX: number;
   comPxY: number;
-  /** Total mass in kg */
   mass: number;
-  /** Moment of inertia around CoM in kg*m^2 */
   inertia: number;
-  /** Next stage number to fire (1-indexed) */
   nextStage: number;
   maxStage: number;
   state: FlightState;
+  landedBody: BodyId | null;
+  landedOffsetAngle: number;
+  landedRadius: number;
   hasControl: boolean;
-  sasEnabled: boolean;
+  sasMode: SasMode;
+  sasTargetAngle: number;
+  legsDeployed: boolean;
+  chutesArmed: boolean;
   activeThrust: number;
+  thrustFx: number;
+  thrustFy: number;
+  reentryHeat: number; // 0..1
   burningParts: Set<string>;
 }
 
 export interface OrbitalTelemetry {
+  soi: BodyId;
   altitude: number;
   speed: number;
   surfaceSpeed: number;
@@ -57,8 +83,9 @@ export interface OrbitalTelemetry {
   periapsis: number;
   eccentricity: number;
   isEscaping: boolean;
-  progradeAngle: number; // world angle in our convention (0 = +Y, + = CW)
+  progradeAngle: number;
   retrogradeAngle: number;
+  radialUpAngle: number;
   airDensity: number;
   machApprox: number;
   twr: number;
@@ -66,6 +93,21 @@ export interface OrbitalTelemetry {
   stageFuelMax: number;
   totalFuel: number;
   totalFuelMax: number;
+  circApDeltaV: number | null;
+  circPeDeltaV: number | null;
+  reentryHeat: number;
+  hasChutes: boolean;
+  chutesActive: boolean;
+  hasLegs: boolean;
+  legsDeployed: boolean;
+  stageEmptyWarning: boolean;
+}
+
+export function normalizeAngle(a: number): number {
+  let res = a;
+  while (res > Math.PI) res -= Math.PI * 2;
+  while (res < -Math.PI) res += Math.PI * 2;
+  return res;
 }
 
 export function getAirDensity(altitude: number): number {
@@ -74,19 +116,33 @@ export function getAirDensity(altitude: number): number {
   return RHO_0 * Math.exp(-h / SCALE_HEIGHT);
 }
 
-export function getGravityAccel(x: number, y: number): { gx: number; gy: number; r: number } {
+export function getGravityAccel(
+  x: number,
+  y: number,
+  worldTime: number
+): { gx: number; gy: number; rEarth: number; rMoon: number; moon: MoonState } {
+  // Earth gravity
   const r2 = x * x + y * y;
-  const r = Math.sqrt(r2);
-  if (r < 1) return { gx: 0, gy: 0, r: 1 };
-  const invR3 = -MU / (r2 * r);
-  return { gx: x * invR3, gy: y * invR3, r };
+  const rEarth = Math.sqrt(r2) || 1;
+  const invR3 = -MU / (r2 * rEarth || 1);
+  let gx = x * invR3;
+  let gy = y * invR3;
+
+  // Moon gravity
+  const moon = getMoonState(worldTime);
+  const dxm = x - moon.x;
+  const dym = y - moon.y;
+  const rm2 = dxm * dxm + dym * dym;
+  const rMoon = Math.sqrt(rm2) || 1;
+  if (rMoon > 100) {
+    const invRm3 = -MU_MOON / (rm2 * rMoon);
+    gx += dxm * invRm3;
+    gy += dym * invRm3;
+  }
+
+  return { gx, gy, rEarth, rMoon, moon };
 }
 
-/**
- * Local-to-world rotation for our angle convention:
- * angle = 0 => local +Y maps to world +Y, local +X maps to world +X.
- * angle > 0 => clockwise rotation.
- */
 export function localToWorldDelta(
   lx: number,
   ly: number,
@@ -146,12 +202,12 @@ export function computeMassProperties(parts: PlacedPart[]): {
 }
 
 function partsAreAdjacent(a: PlacedPart, b: PlacedPart, allowDecoupler: boolean): boolean {
-  if (!allowDecoupler && (a.type === 'decoupler' || b.type === 'decoupler')) {
-    return false;
-  }
   const da = PARTS_CATALOG[a.type];
   const db = PARTS_CATALOG[b.type];
-  const tol = 3; // px tolerance
+  if (!allowDecoupler && (da.isDecoupler || db.isDecoupler)) {
+    return false;
+  }
+  const tol = 4; // px tolerance
   const dx = Math.abs(a.x - b.x);
   const dy = Math.abs(a.y - b.y);
   const halfW = (da.width + db.width) / 2;
@@ -162,10 +218,6 @@ function partsAreAdjacent(a: PlacedPart, b: PlacedPart, allowDecoupler: boolean)
   return touchX || touchY;
 }
 
-/**
- * Finds all parts reachable from `startPart` without crossing a decoupler
- * (unless allowCrossDecoupler is true).
- */
 export function getConnectedParts(
   parts: PlacedPart[],
   startPart: PlacedPart,
@@ -194,12 +246,12 @@ export function createVesselFromParts(rawParts: PlacedPart[]): Vessel {
     ...p,
     fuel: PARTS_CATALOG[p.type].fuelCapacity,
     active: false,
+    deployProgress: 0,
     decoupled: false
   }));
 
   const props = computeMassProperties(parts);
 
-  // Find lowest part edge in local px
   let minY = Infinity;
   for (const p of parts) {
     const def = PARTS_CATALOG[p.type];
@@ -207,10 +259,9 @@ export function createVesselFromParts(rawParts: PlacedPart[]): Vessel {
   }
   if (!Number.isFinite(minY)) minY = 0;
 
-  // Distance from CoM to bottom of rocket in meters
   const comToBottomM = (props.comPxY - minY) / PX_PER_METER;
   const maxStage = parts.reduce((acc, p) => Math.max(acc, p.stage), 0);
-  const hasControl = parts.some((p) => p.type === 'capsule');
+  const hasControl = parts.some((p) => PARTS_CATALOG[p.type].isCommand);
 
   return {
     id: `vessel_${Date.now()}`,
@@ -232,42 +283,87 @@ export function createVesselFromParts(rawParts: PlacedPart[]): Vessel {
     nextStage: 1,
     maxStage,
     state: 'PRE_LAUNCH',
+    landedBody: 'EARTH',
+    landedOffsetAngle: 0,
+    landedRadius: R_PLANET + comToBottomM,
     hasControl,
-    sasEnabled: true,
+    sasMode: 'HOLD',
+    sasTargetAngle: 0,
+    legsDeployed: false,
+    chutesArmed: false,
     activeThrust: 0,
+    thrustFx: 0,
+    thrustFy: 0,
+    reentryHeat: 0,
     burningParts: new Set()
   };
 }
 
-/**
- * Triggers the next stage on the vessel.
- * Returns any newly spawned debris vessels from decouplers.
- */
-export function activateNextStage(vessel: Vessel): Vessel[] {
-  if (vessel.state === 'CRASHED') return [];
-  if (vessel.nextStage > vessel.maxStage) return [];
+export function toggleLandingLegs(vessel: Vessel): boolean {
+  const hasLegs = vessel.parts.some((p) => PARTS_CATALOG[p.type].isLandingLeg);
+  if (!hasLegs) return false;
+  vessel.legsDeployed = !vessel.legsDeployed;
+  for (const p of vessel.parts) {
+    if (PARTS_CATALOG[p.type].isLandingLeg) {
+      p.active = vessel.legsDeployed;
+    }
+  }
+  return vessel.legsDeployed;
+}
+
+export function triggerParachutes(vessel: Vessel): boolean {
+  const chutes = vessel.parts.filter((p) => PARTS_CATALOG[p.type].isParachute);
+  if (chutes.length === 0) return false;
+  vessel.chutesArmed = !vessel.chutesArmed;
+  for (const c of chutes) {
+    c.active = vessel.chutesArmed;
+  }
+  return vessel.chutesArmed;
+}
+
+export interface StageResult {
+  debris: Vessel[];
+  decoupled: boolean;
+  ignitedEngine: boolean;
+  chuteArmed: boolean;
+}
+
+export function activateNextStage(vessel: Vessel): StageResult {
+  if (vessel.state === 'CRASHED') {
+    return { debris: [], decoupled: false, ignitedEngine: false, chuteArmed: false };
+  }
+  if (vessel.nextStage > vessel.maxStage) {
+    return { debris: [], decoupled: false, ignitedEngine: false, chuteArmed: false };
+  }
 
   const stageNum = vessel.nextStage;
   vessel.nextStage += 1;
 
   const decouplersToFire: PlacedPart[] = [];
+  let ignitedEngine = false;
+  let chuteArmed = false;
 
   for (const p of vessel.parts) {
     if (p.stage === stageNum) {
-      if (p.type === 'engine_liq' || p.type === 'srb') {
+      const def = PARTS_CATALOG[p.type];
+      if (def.isEngine) {
         p.active = true;
-      } else if (p.type === 'decoupler') {
+        ignitedEngine = true;
+      } else if (def.isDecoupler) {
         p.active = true;
         decouplersToFire.push(p);
+      } else if (def.isParachute) {
+        p.active = true;
+        vessel.chutesArmed = true;
+        chuteArmed = true;
       }
     }
   }
 
   if (decouplersToFire.length === 0) {
-    return [];
+    return { debris: [], decoupled: false, ignitedEngine, chuteArmed };
   }
 
-  // Remove fired decouplers and split into connected components
   const firedIds = new Set(decouplersToFire.map((d) => d.id));
   const remaining = vessel.parts.filter((p) => !firedIds.has(p.id));
 
@@ -281,14 +377,16 @@ export function activateNextStage(vessel: Vessel): Vessel[] {
     components.push(comp);
   }
 
-  if (components.length === 0) return [];
+  if (components.length === 0) {
+    return { debris: [], decoupled: true, ignitedEngine, chuteArmed };
+  }
 
-  // Component with capsule (or largest component) remains the main vessel
-  let mainIdx = components.findIndex((c) => c.some((p) => p.type === 'capsule'));
+  let mainIdx = components.findIndex((c) => c.some((p) => PARTS_CATALOG[p.type].isCommand));
   if (mainIdx === -1) mainIdx = 0;
 
   const oldComX = vessel.comPxX;
   const oldComY = vessel.comPxY;
+  const hasRadial = decouplersToFire.some((d) => PARTS_CATALOG[d.type].isRadialDecoupler);
 
   const debrisList: Vessel[] = [];
 
@@ -307,20 +405,22 @@ export function activateNextStage(vessel: Vessel): Vessel[] {
       vessel.inertia = props.inertia;
       vessel.x += worldDelta.wx;
       vessel.y += worldDelta.wy;
-      vessel.hasControl = comp.some((p) => p.type === 'capsule');
+      vessel.hasControl = comp.some((p) => PARTS_CATALOG[p.type].isCommand);
     } else {
-      // Small separation impulse away from main vessel
-      const sepDir = localToWorldDelta(0, -1, vessel.angle);
+      // Lateral push if radial decoupler, else downward push
+      const sepLocalX = hasRadial && Math.abs(dLocalX) > 1.2 ? Math.sign(dLocalX) * 5.0 : 0;
+      const sepLocalY = sepLocalX !== 0 ? -1.5 : -4.2;
+      const sepDir = localToWorldDelta(sepLocalX, sepLocalY, vessel.angle);
       const debris: Vessel = {
         id: `debris_${Date.now()}_${i}`,
         isPlayer: false,
         parts: comp,
         x: vessel.x + worldDelta.wx,
         y: vessel.y + worldDelta.wy,
-        vx: vessel.vx + sepDir.wx * 3.5,
-        vy: vessel.vy + sepDir.wy * 3.5,
+        vx: vessel.vx + sepDir.wx,
+        vy: vessel.vy + sepDir.wy,
         angle: vessel.angle,
-        omega: vessel.omega + (Math.random() - 0.5) * 0.15,
+        omega: vessel.omega + (sepLocalX !== 0 ? Math.sign(sepLocalX) * 0.25 : (Math.random() - 0.5) * 0.12),
         throttle: 0,
         gimbalInput: 0,
         gimbalAngle: 0,
@@ -331,26 +431,65 @@ export function activateNextStage(vessel: Vessel): Vessel[] {
         nextStage: 99,
         maxStage: 0,
         state: 'IN_FLIGHT',
+        landedBody: null,
+        landedOffsetAngle: 0,
+        landedRadius: 0,
         hasControl: false,
-        sasEnabled: false,
+        sasMode: 'OFF',
+        sasTargetAngle: 0,
+        legsDeployed: false,
+        chutesArmed: false,
         activeThrust: 0,
+        thrustFx: 0,
+        thrustFy: 0,
+        reentryHeat: 0,
         burningParts: new Set()
       };
       debrisList.push(debris);
     }
   }
 
-  return debrisList;
+  return { debris: debrisList, decoupled: true, ignitedEngine, chuteArmed };
 }
 
-export function stepVesselPhysics(vessel: Vessel, dt: number): void {
-  if (vessel.state === 'CRASHED' || vessel.state === 'LANDED') {
+export interface StepResult {
+  crashed: boolean;
+  landedBody: BodyId | null;
+}
+
+export function stepVesselPhysics(vessel: Vessel, dt: number, worldTime: number): StepResult {
+  if (vessel.state === 'CRASHED') {
     vessel.activeThrust = 0;
+    vessel.thrustFx = 0;
+    vessel.thrustFy = 0;
     vessel.burningParts.clear();
-    return;
+    return { crashed: false, landedBody: null };
   }
 
-  // Recompute CoM and inertia before step, keeping world parts stationary if CoM shifted
+  // Animate landing legs & parachutes
+  const moonNow = getMoonState(worldTime);
+  const rEarthNow = Math.hypot(vessel.x, vessel.y);
+  const altEarthNow = rEarthNow - R_PLANET;
+
+  for (const p of vessel.parts) {
+    const def = PARTS_CATALOG[p.type];
+    if (def.isLandingLeg) {
+      const target = vessel.legsDeployed ? 1 : 0;
+      const cur = p.deployProgress ?? 0;
+      p.deployProgress = cur + (target - cur) * Math.min(1, dt * 4.5);
+    } else if (def.isParachute) {
+      const shouldOpen =
+        (p.active || vessel.chutesArmed) &&
+        altEarthNow < 3600 &&
+        altEarthNow > 3 &&
+        vessel.state === 'IN_FLIGHT';
+      const target = shouldOpen ? 1 : 0;
+      const cur = p.deployProgress ?? 0;
+      p.deployProgress = cur + (target - cur) * Math.min(1, dt * 2.4);
+    }
+  }
+
+  // Recompute CoM and inertia, keeping world part positions steady when fuel drains
   const prevComX = vessel.comPxX;
   const prevComY = vessel.comPxY;
   const props = computeMassProperties(vessel.parts);
@@ -366,26 +505,60 @@ export function stepVesselPhysics(vessel: Vessel, dt: number): void {
   vessel.mass = props.mass;
   vessel.inertia = props.inertia;
 
-  const { gx, gy, r } = getGravityAccel(vessel.x, vessel.y);
-  const altitude = r - R_PLANET;
+  const { gx, gy, rEarth, rMoon, moon } = getGravityAccel(vessel.x, vessel.y, worldTime);
+  const inMoonSoi = rMoon < SOI_MOON;
+  const altitudeEarth = rEarth - R_PLANET;
 
   let fx = gx * vessel.mass;
   let fy = gy * vessel.mass;
   let torque = 0;
 
   vessel.activeThrust = 0;
+  vessel.thrustFx = 0;
+  vessel.thrustFy = 0;
   vessel.burningParts.clear();
 
+  // Compute Smart SAS / Pilot steering command (-1..1)
+  let steerCmd = 0;
+  if (vessel.hasControl) {
+    if (Math.abs(vessel.gimbalInput) > 0.01) {
+      steerCmd = vessel.gimbalInput;
+      vessel.sasTargetAngle = vessel.angle;
+    } else if (vessel.sasMode !== 'OFF') {
+      const relX = inMoonSoi ? vessel.x - moon.x : vessel.x;
+      const relY = inMoonSoi ? vessel.y - moon.y : vessel.y;
+      const relVx = inMoonSoi ? vessel.vx - moon.vx : vessel.vx;
+      const relVy = inMoonSoi ? vessel.vy - moon.vy : vessel.vy;
+      const relSpeed = Math.hypot(relVx, relVy);
+      const radialUp = Math.atan2(relX, relY);
+
+      let targetAngle = vessel.sasTargetAngle;
+      if (vessel.sasMode === 'PROGRADE' && relSpeed > 2) {
+        targetAngle = Math.atan2(relVx, relVy);
+      } else if (vessel.sasMode === 'RETROGRADE' && relSpeed > 2) {
+        targetAngle = Math.atan2(relVx, relVy) + Math.PI;
+      } else if (vessel.sasMode === 'RADIAL_UP') {
+        targetAngle = radialUp;
+      }
+
+      const err = normalizeAngle(targetAngle - vessel.angle);
+      // Clean PD controller mapped to -1..1
+      const desiredCmd = err * 3.8 - vessel.omega * 2.6;
+      steerCmd = Math.max(-1, Math.min(1, desiredCmd));
+    }
+  }
+
   // Smooth gimbal angle
-  const targetGimbal = vessel.hasControl ? vessel.gimbalInput * ((6 * Math.PI) / 180) : 0;
-  vessel.gimbalAngle += (targetGimbal - vessel.gimbalAngle) * Math.min(1, dt * 15);
+  const targetGimbal = steerCmd * ((7 * Math.PI) / 180);
+  vessel.gimbalAngle += (targetGimbal - vessel.gimbalAngle) * Math.min(1, dt * 16);
 
   // Propulsion
   for (const p of vessel.parts) {
     if (!p.active) continue;
     const def = PARTS_CATALOG[p.type];
+    if (!def.isEngine) continue;
 
-    if (p.type === 'srb') {
+    if (def.isSolid) {
       if (p.fuel > 0) {
         const thrust = def.thrust;
         const mdot = thrust / (def.isp * G0);
@@ -395,24 +568,23 @@ export function stepVesselPhysics(vessel: Vessel, dt: number): void {
           vessel.burningParts.add(p.id);
           vessel.activeThrust += thrust;
           const dir = localToWorldDelta(0, 1, vessel.angle);
-          fx += dir.wx * thrust;
-          fy += dir.wy * thrust;
+          const tfx = dir.wx * thrust;
+          const tfy = dir.wy * thrust;
+          fx += tfx;
+          fy += tfy;
+          vessel.thrustFx += tfx;
+          vessel.thrustFy += tfy;
 
           const rx = (p.x - vessel.comPxX) / PX_PER_METER;
-          const ry = (p.y - vessel.comPxY) / PX_PER_METER;
-          // Torque in clockwise-positive convention: tau = rx * Fy_local - ry * Fx_local
-          // Thrust is along +Y_local, so tau = -rx * thrust (if right booster fires, pushes nose left/CCW)
           torque += -rx * thrust;
-          void ry;
         }
       }
-    } else if (p.type === 'engine_liq') {
+    } else {
       const t = vessel.isPlayer ? vessel.throttle : 0;
       if (t > 0.005) {
-        // Find connected fuel tanks in same stage
         const connected = getConnectedParts(vessel.parts, p, false);
         const tanks = connected.filter(
-          (c) => (c.type === 'tank_sm' || c.type === 'tank_lg') && c.fuel > 0
+          (c) => PARTS_CATALOG[c.type].isFuelTank && c.fuel > 0
         );
         const totalAvail = tanks.reduce((s, tk) => s + tk.fuel, 0);
 
@@ -421,7 +593,6 @@ export function stepVesselPhysics(vessel: Vessel, dt: number): void {
           const mdot = thrust / (def.isp * G0);
           const needed = Math.min(totalAvail, mdot * dt);
 
-          // Drain proportionally (or evenly)
           for (const tk of tanks) {
             tk.fuel -= needed * (tk.fuel / totalAvail);
             if (tk.fuel < 1e-4) tk.fuel = 0;
@@ -430,71 +601,124 @@ export function stepVesselPhysics(vessel: Vessel, dt: number): void {
           vessel.burningParts.add(p.id);
           vessel.activeThrust += thrust;
 
-          // Gimballed thrust in local frame:
-          // Positive gimbalAngle (D key) tilts nozzle right (+X_local), pushing tail left -> nose pitches right (CW, +omega)
-          const gAng = vessel.gimbalAngle;
+          const maxG = def.gimbalMaxRad || 0;
+          const gAng = Math.max(-maxG, Math.min(maxG, vessel.gimbalAngle));
           const localFx = -Math.sin(gAng) * thrust;
           const localFy = Math.cos(gAng) * thrust;
 
           const worldF = localToWorldDelta(localFx, localFy, vessel.angle);
           fx += worldF.wx;
           fy += worldF.wy;
+          vessel.thrustFx += worldF.wx;
+          vessel.thrustFy += worldF.wy;
 
           const rx = (p.x - vessel.comPxX) / PX_PER_METER;
           const ry = (p.y - vessel.comPxY) / PX_PER_METER;
-          // Clockwise-positive torque: r x F in CW convention:
-          // rx * (-Fy) + ry * (Fx) ->Wait: if ry < 0 (tail) and Fx < 0 (push tail left),
-          // nose pitches CW (+torque)! Check: ry * localFx > 0 when ry < 0 and localFx < 0!
-          // And if rx > 0 (right) and Fy > 0 (push up), nose pitches CCW (-torque) -> -rx * localFy.
           torque += ry * localFx - rx * localFy;
         }
       }
     }
   }
 
-  // Reaction Wheel Torque + SAS damping
+  // Reaction Wheels + RCS Torque
   if (vessel.hasControl) {
     let maxReactionTorque = 0;
     for (const p of vessel.parts) {
       maxReactionTorque += PARTS_CATALOG[p.type].reactionTorque;
     }
-    if (Math.abs(vessel.gimbalInput) > 0.01) {
-      torque += vessel.gimbalInput * maxReactionTorque;
-    } else if (vessel.sasEnabled) {
-      // Gentle angular rate damping
-      const dampTorque = -vessel.omega * vessel.inertia * 3.5;
-      torque += Math.max(-maxReactionTorque, Math.min(maxReactionTorque, dampTorque));
+    if (Math.abs(steerCmd) > 0.005) {
+      torque += steerCmd * maxReactionTorque;
     }
   }
 
-  // Atmospheric Drag
-  const rho = getAirDensity(altitude);
-  if (rho > 0) {
+  // PRE_LAUNCH or LANDED rest & re-takeoff check!
+  if (vessel.state === 'PRE_LAUNCH' || vessel.state === 'LANDED') {
+    const body = vessel.landedBody ?? 'EARTH';
+    const localG = body === 'MOON' ? G_MOON : G0;
+    const weight = vessel.mass * localG;
+
+    if (vessel.activeThrust > weight * 1.01) {
+      // Lift off!
+      vessel.state = 'IN_FLIGHT';
+      vessel.landedBody = null;
+      if (body === 'MOON') {
+        vessel.vx = moonNow.vx;
+        vessel.vy = moonNow.vy;
+      }
+    } else {
+      // Stay anchored to the planet or moving Moon surface
+      if (body === 'MOON') {
+        const surfaceAngle = vessel.landedOffsetAngle;
+        vessel.x = moonNow.x + Math.sin(surfaceAngle) * vessel.landedRadius;
+        vessel.y = moonNow.y + Math.cos(surfaceAngle) * vessel.landedRadius;
+        vessel.vx = moonNow.vx;
+        vessel.vy = moonNow.vy;
+      } else {
+        vessel.vx = 0;
+        vessel.vy = 0;
+      }
+      vessel.omega = 0;
+      vessel.reentryHeat = Math.max(0, vessel.reentryHeat - dt * 0.5);
+      return { crashed: false, landedBody: null };
+    }
+  }
+
+  // Atmospheric Drag, Aero Stability, Parachutes & Reentry Heat (Earth only)
+  const rho = getAirDensity(altitudeEarth);
+  if (rho > 0 && !inMoonSoi) {
     const speed2 = vessel.vx * vessel.vx + vessel.vy * vessel.vy;
     const speed = Math.sqrt(speed2);
-    if (speed > 0.01) {
-      // Effective width in meters (approx 4m for standard rocket)
-      const area = 4.0;
-      const dragMag = 0.5 * rho * speed2 * CD_DEFAULT * area;
+
+    // Nosecone drag reduction
+    let noseFactor = 1.0;
+    let finCount = 0;
+    let chuteDeployTotal = 0;
+    let hasHeatshield = false;
+
+    for (const p of vessel.parts) {
+      const def = PARTS_CATALOG[p.type];
+      if (def.isAeroNose && def.dragFactor) {
+        noseFactor = Math.min(noseFactor, def.dragFactor);
+      }
+      if (def.isFin) finCount += 1;
+      if (def.isParachute) chuteDeployTotal += p.deployProgress ?? 0;
+      if (def.isHeatshield) hasHeatshield = true;
+    }
+
+    if (speed > 0.05) {
+      // Base rocket drag + strong parachute drag
+      const baseArea = 3.8 * noseFactor;
+      const chuteDragArea = chuteDeployTotal * 115.0; // slows ~2.5t capsule to ~6 m/s!
+      const dragMag = 0.5 * rho * speed2 * CD_DEFAULT * (baseArea + chuteDragArea);
       fx -= (vessel.vx / speed) * dragMag;
       fy -= (vessel.vy / speed) * dragMag;
+
+      // Gentle aero fin stabilization toward prograde
+      if (finCount > 0 && speed > 15) {
+        const proAng = Math.atan2(vessel.vx, vessel.vy);
+        const aoa = normalizeAngle(proAng - vessel.angle);
+        const finTorque = aoa * finCount * rho * speed * 14.0;
+        torque += Math.max(-18000, Math.min(18000, finTorque));
+      }
+
+      // Parachute pendular righting torque (points nose up against velocity)
+      if (chuteDeployTotal > 0.1) {
+        const upAng = Math.atan2(vessel.x, vessel.y);
+        const err = normalizeAngle(upAng - vessel.angle);
+        torque += err * chuteDeployTotal * vessel.inertia * 5.0 - vessel.omega * vessel.inertia * 2.5;
+      }
     }
+
+    // Reentry heating visual glow (high speed in atmosphere)
+    const heatFlux = (rho / RHO_0) * Math.pow(Math.max(0, speed - 220) / 480, 2);
+    const shieldScale = hasHeatshield ? 0.45 : 1.0;
+    const targetHeat = Math.min(1, heatFlux * shieldScale);
+    vessel.reentryHeat += (targetHeat - vessel.reentryHeat) * Math.min(1, dt * 3);
+  } else {
+    vessel.reentryHeat = Math.max(0, vessel.reentryHeat - dt * 0.6);
   }
 
-  // PRE_LAUNCH pad constraint
-  if (vessel.state === 'PRE_LAUNCH') {
-    const weight = vessel.mass * G0;
-    if (vessel.activeThrust > weight * 1.01) {
-      vessel.state = 'IN_FLIGHT';
-    } else {
-      vessel.vx = 0;
-      vessel.vy = 0;
-      vessel.omega = 0;
-      return;
-    }
-  }
-
-  // Semi-implicit Euler integration (stable for rigid body with short dt)
+  // Semi-implicit Euler integration
   const ax = fx / vessel.mass;
   const ay = fy / vessel.mass;
   const alpha = torque / vessel.inertia;
@@ -505,94 +729,169 @@ export function stepVesselPhysics(vessel: Vessel, dt: number): void {
   vessel.y += vessel.vy * dt;
 
   vessel.omega += alpha * dt;
-  vessel.angle += vessel.omega * dt;
+  vessel.angle = normalizeAngle(vessel.angle + vessel.omega * dt);
 
-  // Surface collision check across all part corners
-  let minDistFromCenter = Infinity;
-  for (const p of vessel.parts) {
-    const def = PARTS_CATALOG[p.type];
-    const hw = def.width / 2;
-    const hh = def.height / 2;
-    const corners = [
-      { lx: (p.x - hw - vessel.comPxX) / PX_PER_METER, ly: (p.y - hh - vessel.comPxY) / PX_PER_METER },
-      { lx: (p.x + hw - vessel.comPxX) / PX_PER_METER, ly: (p.y - hh - vessel.comPxY) / PX_PER_METER },
-      { lx: (p.x - hw - vessel.comPxX) / PX_PER_METER, ly: (p.y + hh - vessel.comPxY) / PX_PER_METER },
-      { lx: (p.x + hw - vessel.comPxX) / PX_PER_METER, ly: (p.y + hh - vessel.comPxY) / PX_PER_METER }
-    ];
-    for (const c of corners) {
-      const wd = localToWorldDelta(c.lx, c.ly, vessel.angle);
-      const wx = vessel.x + wd.wx;
-      const wy = vessel.y + wd.wy;
-      const d = Math.hypot(wx, wy);
-      if (d < minDistFromCenter) minDistFromCenter = d;
+  // Surface Collision Check against Earth & Moon
+  const checkBodyCollision = (
+    bodyId: BodyId,
+    bx: number,
+    by: number,
+    bvx: number,
+    bvy: number,
+    bRadius: number
+  ): StepResult | null => {
+    let minDist = Infinity;
+    let legsExtended = false;
+
+    for (const p of vessel.parts) {
+      const def = PARTS_CATALOG[p.type];
+      const hw = def.width / 2;
+      const hh = def.height / 2;
+      const legExtra = def.isLandingLeg ? (p.deployProgress ?? 0) * 24 : 0;
+      if (def.isLandingLeg && (p.deployProgress ?? 0) > 0.6) legsExtended = true;
+
+      const corners = [
+        { lx: (p.x - hw - vessel.comPxX) / PX_PER_METER, ly: (p.y - hh - legExtra - vessel.comPxY) / PX_PER_METER },
+        { lx: (p.x + hw - vessel.comPxX) / PX_PER_METER, ly: (p.y - hh - legExtra - vessel.comPxY) / PX_PER_METER },
+        { lx: (p.x - hw - vessel.comPxX) / PX_PER_METER, ly: (p.y + hh - vessel.comPxY) / PX_PER_METER },
+        { lx: (p.x + hw - vessel.comPxX) / PX_PER_METER, ly: (p.y + hh - vessel.comPxY) / PX_PER_METER }
+      ];
+      for (const c of corners) {
+        const wd = localToWorldDelta(c.lx, c.ly, vessel.angle);
+        const d = Math.hypot(vessel.x + wd.wx - bx, vessel.y + wd.wy - by);
+        if (d < minDist) minDist = d;
+      }
     }
-  }
 
-  if (minDistFromCenter < R_PLANET) {
-    const penetration = R_PLANET - minDistFromCenter;
-    const dist = Math.hypot(vessel.x, vessel.y) || 1;
-    vessel.x += (vessel.x / dist) * penetration;
-    vessel.y += (vessel.y / dist) * penetration;
+    if (minDist < bRadius) {
+      const penetration = bRadius - minDist;
+      const dx = vessel.x - bx;
+      const dy = vessel.y - by;
+      const dist = Math.hypot(dx, dy) || 1;
+      vessel.x += (dx / dist) * penetration;
+      vessel.y += (dy / dist) * penetration;
 
-    const impactSpeed = Math.hypot(vessel.vx, vessel.vy);
-    if (impactSpeed < 12) {
-      vessel.vx = 0;
-      vessel.vy = 0;
-      vessel.omega = 0;
-      vessel.state = 'LANDED';
-    } else {
-      vessel.vx = 0;
-      vessel.vy = 0;
-      vessel.omega = 0;
-      vessel.state = 'CRASHED';
+      const relSpeed = Math.hypot(vessel.vx - bvx, vessel.vy - bvy);
+      const safeLimit = legsExtended ? 22 : 13;
+
+      if (relSpeed < safeLimit) {
+        vessel.vx = bvx;
+        vessel.vy = bvy;
+        vessel.omega = 0;
+        vessel.state = 'LANDED';
+        vessel.landedBody = bodyId;
+        vessel.landedOffsetAngle = Math.atan2(vessel.x - bx, vessel.y - by);
+        vessel.landedRadius = Math.hypot(vessel.x - bx, vessel.y - by);
+        // Gently align upright on landing
+        vessel.angle = vessel.landedOffsetAngle;
+        vessel.sasTargetAngle = vessel.angle;
+        vessel.chutesArmed = false;
+        for (const p of vessel.parts) {
+          if (PARTS_CATALOG[p.type].isParachute) {
+            p.active = false;
+            p.deployProgress = 0;
+          }
+        }
+        return { crashed: false, landedBody: bodyId };
+      } else {
+        vessel.vx = bvx;
+        vessel.vy = bvy;
+        vessel.omega = 0;
+        vessel.state = 'CRASHED';
+        return { crashed: true, landedBody: null };
+      }
     }
-  }
+    return null;
+  };
+
+  const earthHit = checkBodyCollision('EARTH', 0, 0, 0, 0, R_PLANET);
+  if (earthHit) return earthHit;
+
+  const moonHit = checkBodyCollision('MOON', moon.x, moon.y, moon.vx, moon.vy, R_MOON);
+  if (moonHit) return moonHit;
+
+  return { crashed: false, landedBody: null };
 }
 
-export function computeTelemetry(vessel: Vessel): OrbitalTelemetry {
-  const r = Math.hypot(vessel.x, vessel.y) || R_PLANET;
-  const altitude = Math.max(0, r - R_PLANET);
-  const v2 = vessel.vx * vessel.vx + vessel.vy * vessel.vy;
+export function computeTelemetry(vessel: Vessel, worldTime: number): OrbitalTelemetry {
+  const moon = getMoonState(worldTime);
+  const dxm = vessel.x - moon.x;
+  const dym = vessel.y - moon.y;
+  const rMoon = Math.hypot(dxm, dym);
+
+  const soi: BodyId = rMoon < SOI_MOON ? 'MOON' : 'EARTH';
+  const rx = soi === 'MOON' ? dxm : vessel.x;
+  const ry = soi === 'MOON' ? dym : vessel.y;
+  const rvx = soi === 'MOON' ? vessel.vx - moon.vx : vessel.vx;
+  const rvy = soi === 'MOON' ? vessel.vy - moon.vy : vessel.vy;
+  const muBody = soi === 'MOON' ? MU_MOON : MU;
+  const rBody = soi === 'MOON' ? R_MOON : R_PLANET;
+
+  const r = Math.hypot(rx, ry) || rBody;
+  const altitude = Math.max(0, r - rBody);
+  const v2 = rvx * rvx + rvy * rvy;
   const speed = Math.sqrt(v2);
 
-  // Specific orbital energy
-  const energy = 0.5 * v2 - MU / r;
+  const energy = 0.5 * v2 - muBody / r;
   const isEscaping = energy >= 0;
 
-  // Eccentricity vector: e = ((v^2 - mu/r)*r_vec - (r_vec . v_vec)*v_vec) / mu
-  const rDotV = vessel.x * vessel.vx + vessel.y * vessel.vy;
-  const factor = v2 - MU / r;
-  const ex = (factor * vessel.x - rDotV * vessel.vx) / MU;
-  const ey = (factor * vessel.y - rDotV * vessel.vy) / MU;
+  const rDotV = rx * rvx + ry * rvy;
+  const factor = v2 - muBody / r;
+  const ex = (factor * rx - rDotV * rvx) / muBody;
+  const ey = (factor * ry - rDotV * rvy) / muBody;
   const eccentricity = Math.hypot(ex, ey);
 
   let apoapsis = Infinity;
   let periapsis = altitude;
+  let circApDeltaV: number | null = null;
+  let circPeDeltaV: number | null = null;
 
   if (!isEscaping) {
-    const a = -MU / (2 * energy);
-    apoapsis = a * (1 + eccentricity) - R_PLANET;
-    periapsis = a * (1 - eccentricity) - R_PLANET;
+    const a = -muBody / (2 * energy);
+    const rAp = a * (1 + eccentricity);
+    const rPe = a * (1 - eccentricity);
+    apoapsis = rAp - rBody;
+    periapsis = rPe - rBody;
+
+    // Circularization burn helper at Ap and Pe
+    if (apoapsis > (soi === 'EARTH' ? ATMO_HEIGHT : 1000) && rAp > rBody) {
+      const vAtAp = Math.sqrt(Math.max(0, muBody * (2 / rAp - 1 / a)));
+      const vCircAp = Math.sqrt(muBody / rAp);
+      circApDeltaV = vCircAp - vAtAp;
+    }
+    if (periapsis > (soi === 'EARTH' ? ATMO_HEIGHT : 1000) && rPe > rBody) {
+      const vAtPe = Math.sqrt(Math.max(0, muBody * (2 / rPe - 1 / a)));
+      const vCircPe = Math.sqrt(muBody / rPe);
+      circPeDeltaV = vCircPe - vAtPe;
+    }
   } else {
-    // Hyperbolic periapsis
-    const h = vessel.x * vessel.vy - vessel.y * vessel.vx;
-    const p = (h * h) / MU;
-    periapsis = p / (1 + eccentricity) - R_PLANET;
+    const h = rx * rvy - ry * rvx;
+    const p = (h * h) / muBody;
+    const rPe = p / (1 + eccentricity);
+    periapsis = rPe - rBody;
+    if (periapsis > 500 && rPe > rBody) {
+      const vAtPe = Math.sqrt(Math.max(0, 2 * (energy + muBody / rPe)));
+      const vCircPe = Math.sqrt(muBody / rPe);
+      circPeDeltaV = vCircPe - vAtPe;
+    }
   }
 
-  // Prograde angle in our convention (0 = +Y, + = CW)
-  const progradeAngle = speed > 0.2 ? Math.atan2(vessel.vx, vessel.vy) : vessel.angle;
-  const retrogradeAngle = progradeAngle + Math.PI;
+  const radialUpAngle = Math.atan2(rx, ry);
+  const progradeAngle = speed > 0.4 ? Math.atan2(rvx, rvy) : vessel.angle;
+  const retrogradeAngle = normalizeAngle(progradeAngle + Math.PI);
 
-  const airDensity = getAirDensity(altitude);
-  const localG = MU / (r * r);
+  const airDensity = soi === 'EARTH' ? getAirDensity(altitude) : 0;
+  const localG = muBody / (r * r);
   const twr = vessel.mass > 0 ? vessel.activeThrust / (vessel.mass * localG) : 0;
 
-  // Fuel telemetry
   let stageFuel = 0;
   let stageFuelMax = 0;
   let totalFuel = 0;
   let totalFuelMax = 0;
+  let hasActiveEngine = false;
+  let hasChutes = false;
+  let chutesActive = false;
+  let hasLegs = false;
 
   for (const p of vessel.parts) {
     const def = PARTS_CATALOG[p.type];
@@ -600,30 +899,45 @@ export function computeTelemetry(vessel: Vessel): OrbitalTelemetry {
       totalFuel += p.fuel;
       totalFuelMax += def.fuelCapacity;
     }
+    if (def.isParachute) {
+      hasChutes = true;
+      if (p.active || vessel.chutesArmed) chutesActive = true;
+    }
+    if (def.isLandingLeg) {
+      hasLegs = true;
+    }
   }
 
-  // Active stage fuel: tanks connected to currently active engines or SRBs
   const countedIds = new Set<string>();
   for (const p of vessel.parts) {
-    if (p.active) {
-      if (p.type === 'srb') {
-        if (!countedIds.has(p.id)) {
-          countedIds.add(p.id);
-          stageFuel += p.fuel;
-          stageFuelMax += PARTS_CATALOG.srb.fuelCapacity;
-        }
-      } else if (p.type === 'engine_liq') {
-        const connected = getConnectedParts(vessel.parts, p, false);
-        for (const c of connected) {
-          if ((c.type === 'tank_sm' || c.type === 'tank_lg') && !countedIds.has(c.id)) {
-            countedIds.add(c.id);
-            stageFuel += c.fuel;
-            stageFuelMax += PARTS_CATALOG[c.type].fuelCapacity;
-          }
+    if (!p.active) continue;
+    const def = PARTS_CATALOG[p.type];
+    if (!def.isEngine) continue;
+    hasActiveEngine = true;
+
+    if (def.isSolid) {
+      if (!countedIds.has(p.id)) {
+        countedIds.add(p.id);
+        stageFuel += p.fuel;
+        stageFuelMax += def.fuelCapacity;
+      }
+    } else {
+      const connected = getConnectedParts(vessel.parts, p, false);
+      for (const c of connected) {
+        if (PARTS_CATALOG[c.type].isFuelTank && !countedIds.has(c.id)) {
+          countedIds.add(c.id);
+          stageFuel += c.fuel;
+          stageFuelMax += PARTS_CATALOG[c.type].fuelCapacity;
         }
       }
     }
   }
+
+  const stageEmptyWarning =
+    hasActiveEngine &&
+    stageFuelMax > 0 &&
+    stageFuel <= 1 &&
+    vessel.nextStage <= vessel.maxStage;
 
   if (stageFuelMax === 0) {
     stageFuel = totalFuel;
@@ -631,6 +945,7 @@ export function computeTelemetry(vessel: Vessel): OrbitalTelemetry {
   }
 
   return {
+    soi,
     altitude,
     speed,
     surfaceSpeed: speed,
@@ -640,12 +955,21 @@ export function computeTelemetry(vessel: Vessel): OrbitalTelemetry {
     isEscaping,
     progradeAngle,
     retrogradeAngle,
+    radialUpAngle,
     airDensity,
     machApprox: speed / 340,
     twr,
     stageFuel,
     stageFuelMax,
     totalFuel,
-    totalFuelMax
+    totalFuelMax,
+    circApDeltaV,
+    circPeDeltaV,
+    reentryHeat: vessel.reentryHeat,
+    hasChutes,
+    chutesActive,
+    hasLegs,
+    legsDeployed: vessel.legsDeployed,
+    stageEmptyWarning
   };
 }
