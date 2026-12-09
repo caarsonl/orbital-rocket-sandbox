@@ -48,9 +48,10 @@ import {
 } from './trajectory';
 
 type GameMode = 'VAB' | 'FLIGHT';
+type PovMode = 'AUTO' | 'HORIZON' | 'WORLD';
 
-const WARP_LEVELS = [1, 5, 20, 100, 500, 5000] as const;
-const SAS_CYCLE: SasMode[] = ['HOLD', 'PROGRADE', 'RETROGRADE', 'RADIAL_UP', 'NODE', 'OFF'];
+const WARP_LEVELS = [1, 5, 25, 100, 1000, 10000, 100000] as const;
+const SAS_CYCLE: SasMode[] = ['HOLD', 'PROGRADE', 'RETROGRADE', 'RADIAL_UP', 'LAND', 'NODE', 'OFF'];
 const FIXED_DT = 1 / 60;
 
 interface QuickSaveSnapshot {
@@ -95,6 +96,9 @@ class GameApp {
   private autoWarpTargetUt: number | null = null;
   private isMapMode = false;
   private camViewMode: 'VESSEL' | 'PLANET' | 'SYSTEM' = 'VESSEL';
+  private povMode: PovMode = 'AUTO';
+  private camRotation = 0; // smooth horizon-up camera rotation (rad)
+  private userZoomedManual = false;
   private showVectors = false;
   private showGraphs = false;
   private tutorialDismissed = false;
@@ -164,6 +168,7 @@ class GameApp {
   private missionCountEl = document.getElementById('mission-count')!;
   private btnLaunch = document.getElementById('btn-launch') as HTMLButtonElement;
   private btnMap = document.getElementById('btn-map') as HTMLButtonElement;
+  private btnPov = document.getElementById('btn-pov') as HTMLButtonElement;
   private btnNavDrawer = document.getElementById('btn-nav-drawer') as HTMLButtonElement;
   private btnGraphs = document.getElementById('btn-graphs') as HTMLButtonElement;
   private btnVectors = document.getElementById('btn-vectors') as HTMLButtonElement;
@@ -196,8 +201,18 @@ class GameApp {
 
   private hudAlt = document.getElementById('hud-alt')!;
   private hudVel = document.getElementById('hud-vel')!;
+  private hudVvel = document.getElementById('hud-vvel')!;
+  private hudHvel = document.getElementById('hud-hvel')!;
   private hudAp = document.getElementById('hud-ap')!;
   private hudPe = document.getElementById('hud-pe')!;
+  private landingRadarEl = document.getElementById('landing-radar')!;
+  private radarStatusEl = document.getElementById('radar-status')!;
+  private radarVvelEl = document.getElementById('radar-vvel')!;
+  private radarHvelEl = document.getElementById('radar-hvel')!;
+  private radarAltEl = document.getElementById('radar-alt')!;
+  private radarStopEl = document.getElementById('radar-stop')!;
+  private radarDriftDotEl = document.getElementById('radar-drift-dot')!;
+  private btnRadarLandSas = document.getElementById('btn-radar-land-sas') as HTMLButtonElement;
   private hudTwr = document.getElementById('hud-twr')!;
   private hudThrottlePct = document.getElementById('hud-throttle-pct')!;
   private throttleTrack = document.getElementById('throttle-slider-track')!;
@@ -622,6 +637,7 @@ class GameApp {
       } else {
         this.manualPanX = 0;
         this.manualPanY = 0;
+        this.userZoomedManual = false;
         this.camViewMode = 'VESSEL';
         this.isMapMode = false;
         this.camZoom = 7.5;
@@ -631,15 +647,31 @@ class GameApp {
       if (this.mode !== 'FLIGHT') return;
       this.manualPanX = 0;
       this.manualPanY = 0;
+      this.userZoomedManual = true;
       if (this.camViewMode !== 'SYSTEM') {
         this.camViewMode = 'SYSTEM';
         this.isMapMode = true;
-        this.camZoom = 0.000032;
+        this.camZoom = 0.0000038;
       } else {
         this.camViewMode = 'VESSEL';
         this.isMapMode = false;
+        this.userZoomedManual = false;
         this.camZoom = 7.5;
       }
+    });
+    this.btnPov.addEventListener('click', () => {
+      const order: PovMode[] = ['AUTO', 'HORIZON', 'WORLD'];
+      this.povMode = order[(order.indexOf(this.povMode) + 1) % order.length];
+      this.btnPov.textContent = `POV: ${this.povMode}`;
+      this.userZoomedManual = false;
+      this.audio.playStageClick();
+    });
+    this.btnRadarLandSas.addEventListener('click', () => {
+      if (!this.playerVessel) return;
+      this.audio.init();
+      this.playerVessel.sasMode = this.playerVessel.sasMode === 'LAND' ? 'HOLD' : 'LAND';
+      this.syncSasButtons();
+      this.audio.playStageClick();
     });
 
     // === KEYBOARD ===
@@ -1629,11 +1661,15 @@ class GameApp {
     this.btnLaunch.classList.add('hidden');
     this.btnAddStage.classList.add('hidden');
     this.btnMap.classList.remove('hidden');
+    this.btnPov.classList.remove('hidden');
     this.btnNavDrawer.classList.remove('hidden');
     this.btnGraphs.classList.remove('hidden');
     this.btnVectors.classList.remove('hidden');
     this.btnFlightMenu.classList.remove('hidden');
     this.btnHudToggle.classList.remove('hidden');
+    this.landingRadarEl.classList.add('hidden');
+    this.camRotation = 0;
+    this.userZoomedManual = false;
 
     this.audio.playBeep(520, 0.08);
     this.syncNodeSliders();
@@ -1669,6 +1705,7 @@ class GameApp {
     this.tutorialCardEl.classList.add('hidden');
     this.navPanelEl.classList.add('hidden');
     this.graphsPanelEl.classList.add('hidden');
+    this.landingRadarEl.classList.add('hidden');
     this.flightHudLeftEl.classList.add('hidden');
     this.flightHudBottomEl.classList.add('hidden');
     this.flightThrottleDockEl.classList.add('hidden');
@@ -1680,6 +1717,7 @@ class GameApp {
     this.btnLaunch.classList.remove('hidden');
     this.btnAddStage.classList.remove('hidden');
     this.btnMap.classList.add('hidden');
+    this.btnPov.classList.add('hidden');
     this.btnNavDrawer.classList.add('hidden');
     this.btnGraphs.classList.add('hidden');
     this.btnVectors.classList.add('hidden');
@@ -1725,9 +1763,10 @@ class GameApp {
   }
 
   private applyFlightZoom(newZoom: number): void {
-    this.camZoom = Math.max(0.000012, Math.min(24, newZoom));
+    this.userZoomedManual = true;
+    this.camZoom = Math.max(0.0000022, Math.min(24, newZoom));
     this.isMapMode = this.camZoom < 0.08;
-    if (this.camZoom < 0.00012) this.camViewMode = 'SYSTEM';
+    if (this.camZoom < 0.00003) this.camViewMode = 'SYSTEM';
     else if (this.camViewMode === 'SYSTEM') this.camViewMode = 'VESSEL';
   }
 
@@ -1736,9 +1775,11 @@ class GameApp {
     this.manualPanX = 0;
     this.manualPanY = 0;
     if (this.isMapMode) {
+      this.userZoomedManual = true;
       this.camViewMode = 'PLANET';
-      this.camZoom = this.playerVessel?.soi === 'SUN' ? 0.000035 : 0.0014;
+      this.camZoom = this.playerVessel?.soi === 'SUN' ? 0.0000045 : 0.00065;
     } else {
+      this.userZoomedManual = false;
       this.camViewMode = 'VESSEL';
       this.camZoom = 7.5;
     }
@@ -1832,10 +1873,11 @@ class GameApp {
         this.timeWarp = 1;
         this.autoWarpTargetUt = null;
         this.showBanner('ARRIVED AT TARGET POINT (1x)', 'orbit', 2.5);
-      } else if (rem > 2500) this.timeWarp = 5000;
-      else if (rem > 400) this.timeWarp = 500;
-      else if (rem > 80) this.timeWarp = 100;
-      else if (rem > 18) this.timeWarp = 20;
+      } else if (rem > 50000) this.timeWarp = 100000;
+      else if (rem > 6000) this.timeWarp = 10000;
+      else if (rem > 700) this.timeWarp = 1000;
+      else if (rem > 90) this.timeWarp = 100;
+      else if (rem > 20) this.timeWarp = 25;
       else this.timeWarp = 5;
     }
     this.updateWarpButtons(warpBlocked);
@@ -1843,14 +1885,16 @@ class GameApp {
     // Fixed-timestep physics + particle update (eliminates 120Hz smoke drift!)
     this.physicsAccum += rawDt * this.timeWarp;
     const stepDt =
-      this.timeWarp >= 5000
-        ? FIXED_DT * 25
-        : this.timeWarp >= 500
-          ? FIXED_DT * 6
-          : this.timeWarp >= 100
-            ? FIXED_DT * 3
-            : FIXED_DT;
-    const maxSteps = 220;
+      this.timeWarp >= 100000
+        ? FIXED_DT * 450
+        : this.timeWarp >= 10000
+          ? FIXED_DT * 50
+          : this.timeWarp >= 1000
+            ? FIXED_DT * 8
+            : this.timeWarp >= 100
+              ? FIXED_DT * 3
+              : FIXED_DT;
+    const maxSteps = 240;
     let steps = 0;
     let bodyStates = getAllBodyStates(this.worldTime);
 
@@ -2025,6 +2069,41 @@ class GameApp {
       this.camY = vesselHelio.hy + this.manualPanY;
     }
 
+    // Auto-POV: Horizon-Locked Camera when near planet surface / descending for landing
+    const useHorizon =
+      !this.isMapMode &&
+      this.camViewMode === 'VESSEL' &&
+      v.soi !== 'SUN' &&
+      (this.povMode === 'HORIZON' ||
+        (this.povMode === 'AUTO' &&
+          (telem.landingApproach ||
+            telem.altitude < 12000 ||
+            v.state === 'LANDED' ||
+            v.state === 'SPLASHED')));
+    const targetRot = useHorizon ? telem.radialUpAngle : 0;
+    let dRot = targetRot - this.camRotation;
+    while (dRot > Math.PI) dRot -= Math.PI * 2;
+    while (dRot < -Math.PI) dRot += Math.PI * 2;
+    this.camRotation += dRot * Math.min(1, rawDt * 6);
+    if (Math.abs(dRot) < 0.0004) this.camRotation = targetRot;
+
+    this.btnPov.classList.toggle('active', useHorizon);
+    if (this.povMode === 'AUTO') {
+      this.btnPov.textContent = useHorizon ? 'POV: LAND' : 'POV: AUTO';
+    }
+
+    // Gentle auto-zoom framing during landing descent (unless user manually zoomed)
+    if (
+      this.povMode === 'AUTO' &&
+      !this.isMapMode &&
+      this.camViewMode === 'VESSEL' &&
+      telem.landingApproach &&
+      !this.userZoomedManual
+    ) {
+      const idealZoom = Math.max(1.8, Math.min(8.5, 2200 / (telem.altitude + 240)));
+      this.camZoom += (idealZoom - this.camZoom) * Math.min(1, rawDt * 1.8);
+    }
+
     this.renderFlightScene(v, telem, bodyStates, width, height);
     this.updateFlightHud(v, telem);
   }
@@ -2090,6 +2169,14 @@ class GameApp {
       sx: width / 2 + (hx - this.camX) * this.camZoom + shakeX,
       sy: height / 2 - (hy - this.camY) * this.camZoom + shakeY
     });
+
+    // Apply Horizon-Locked POV camera rotation around viewport center
+    ctx.save();
+    if (Math.abs(this.camRotation) > 0.0005) {
+      ctx.translate(width / 2, height / 2);
+      ctx.rotate(-this.camRotation);
+      ctx.translate(-width / 2, -height / 2);
+    }
 
     // === RENDER ALL 13 CELESTIAL BODIES ===
     for (const id of BODY_ORDER) {
@@ -2307,6 +2394,8 @@ class GameApp {
     if (this.showVectors && vessel.state !== 'CRASHED') {
       this.renderDebugVectors(ctx, vessel, telem, bodyStates, worldToScreen);
     }
+
+    ctx.restore();
   }
 
   private renderDebugVectors(
@@ -2485,9 +2574,69 @@ class GameApp {
     this.biomeBadge.textContent = telem.biomeName;
     this.hudAlt.textContent = fmtAlt(telem.altitude);
     this.hudVel.textContent = `${telem.speed.toFixed(1)} m/s`;
+    const vArrow = telem.verticalSpeed >= 0.5 ? '↑' : telem.verticalSpeed <= -0.5 ? '↓' : '·';
+    const hArrow = telem.horizontalSpeed >= 0.5 ? '→' : telem.horizontalSpeed <= -0.5 ? '←' : '·';
+    this.hudVvel.textContent = `${vArrow} ${Math.abs(telem.verticalSpeed).toFixed(1)} m/s`;
+    this.hudVvel.classList.toggle(
+      'bad',
+      telem.verticalSpeed < -telem.safeLandingSpeed * 2.5 && telem.altitude < 4000
+    );
+    this.hudVvel.classList.toggle(
+      'warn',
+      telem.verticalSpeed < -telem.safeLandingSpeed &&
+        telem.verticalSpeed >= -telem.safeLandingSpeed * 2.5 &&
+        telem.altitude < 4000
+    );
+    this.hudVvel.classList.toggle(
+      'good',
+      telem.verticalSpeed >= -telem.safeLandingSpeed && telem.verticalSpeed < 2 && telem.altitude < 4000
+    );
+    this.hudHvel.textContent = `${hArrow} ${Math.abs(telem.horizontalSpeed).toFixed(1)} m/s`;
     this.hudAp.textContent = telem.isEscaping ? 'ESCAPE' : fmtAlt(telem.apoapsis);
     this.hudPe.textContent = fmtAlt(telem.periapsis);
     this.hudTwr.textContent = `TWR ${telem.twr.toFixed(2)}`;
+
+    // Landing Radar HUD (auto-opens on planetary descent approach)
+    const showRadar = telem.landingApproach && !this.isMapMode && v.state === 'IN_FLIGHT';
+    this.landingRadarEl.classList.toggle('hidden', !showRadar);
+    if (showRadar) {
+      this.radarVvelEl.textContent = `${vArrow} ${telem.verticalSpeed.toFixed(1)} m/s`;
+      this.radarHvelEl.textContent = `${hArrow} ${Math.abs(telem.horizontalSpeed).toFixed(1)} m/s`;
+      this.radarAltEl.textContent = fmtAlt(telem.altitude);
+
+      const stopDist = telem.suicideBurnDist;
+      const burnUrgent =
+        stopDist !== null &&
+        telem.verticalSpeed < -telem.safeLandingSpeed &&
+        stopDist >= telem.altitude * 0.85;
+      const safeTouchdown =
+        Math.abs(telem.verticalSpeed) <= telem.safeLandingSpeed &&
+        Math.abs(telem.horizontalSpeed) <= 8;
+
+      if (burnUrgent) {
+        this.radarStopEl.textContent = '🔥 BURN NOW!';
+        this.radarStopEl.style.color = '#fb7185';
+        this.radarStatusEl.textContent = 'BURN NOW';
+        this.radarStatusEl.className = 'radar-status danger';
+      } else if (safeTouchdown) {
+        this.radarStopEl.textContent = stopDist !== null ? `${Math.round(stopDist)} m` : '0 m';
+        this.radarStopEl.style.color = '#4ade80';
+        this.radarStatusEl.textContent = 'SAFE SPEED';
+        this.radarStatusEl.className = 'radar-status safe';
+      } else {
+        this.radarStopEl.textContent =
+          stopDist !== null && stopDist > 0 ? `${Math.round(stopDist)} m` : 'NO ENGINE';
+        this.radarStopEl.style.color = '#fbbf24';
+        this.radarStatusEl.textContent = 'DESCENT';
+        this.radarStatusEl.className = 'radar-status warn';
+      }
+
+      const driftPct = Math.max(6, Math.min(94, 50 + telem.horizontalSpeed * 0.6));
+      this.radarDriftDotEl.style.left = `${driftPct}%`;
+      this.btnRadarLandSas.classList.toggle('active', v.sasMode === 'LAND');
+      this.btnRadarLandSas.textContent =
+        v.sasMode === 'LAND' ? '✓ LAND SAS ACTIVE' : '🎯 Enable LAND SAS';
+    }
 
     const tPct = Math.round(v.throttle * 100);
     this.hudThrottlePct.textContent = `${tPct}%`;

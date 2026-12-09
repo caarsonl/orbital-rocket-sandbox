@@ -52,6 +52,14 @@
             <span id="hud-vel" class="stat-val">0.0 m/s</span>
           </div>
           <div class="stat-pill">
+            <span class="stat-label">V-VEL</span>
+            <span id="hud-vvel" class="stat-val">0.0</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">H-VEL</span>
+            <span id="hud-hvel" class="stat-val">0.0</span>
+          </div>
+          <div class="stat-pill">
             <span class="stat-label">AP</span>
             <span id="hud-ap" class="stat-val">0 m</span>
           </div>
@@ -64,10 +72,11 @@
             <div class="warp-controls">
               <button class="warp-btn active" data-warp="1" type="button">1x</button>
               <button class="warp-btn" data-warp="5" type="button">5x</button>
-              <button class="warp-btn" data-warp="20" type="button">20x</button>
+              <button class="warp-btn" data-warp="25" type="button">25x</button>
               <button class="warp-btn" data-warp="100" type="button">100x</button>
-              <button class="warp-btn" data-warp="500" type="button">500x</button>
-              <button class="warp-btn" data-warp="5000" type="button">5kx</button>
+              <button class="warp-btn" data-warp="1000" type="button">1kx</button>
+              <button class="warp-btn" data-warp="10000" type="button">10kx</button>
+              <button class="warp-btn" data-warp="100000" type="button">100kx</button>
             </div>
           </div>
         </div>
@@ -78,6 +87,7 @@
           <button id="btn-launch" class="btn btn-primary" type="button">🚀 Launch</button>
 
           <button id="btn-map" class="btn btn-secondary hidden" type="button">Map</button>
+          <button id="btn-pov" class="btn btn-secondary hidden" type="button" title="Camera POV Mode: Auto-Horizon Landing / Horizon-Up / World">POV: AUTO</button>
           <button id="btn-nav-drawer" class="btn btn-secondary hidden" type="button">Nav</button>
           <button id="btn-graphs" class="btn btn-ghost hidden" type="button" title="Live Telemetry Graphs">📈</button>
           <button id="btn-vectors" class="btn btn-ghost hidden" type="button" title="Toggle CoM/Vel/Thrust Vectors (V)">Vec</button>
@@ -94,7 +104,7 @@
         <!-- VAB Left Palette -->
         <aside id="vab-palette" class="panel panel-left">
           <div class="panel-header">
-            <span>PARTS CATALOG (35)</span>
+            <span>PARTS CATALOG (46)</span>
             <button id="btn-close-palette" class="btn-mini mobile-only" type="button">✕</button>
           </div>
           <div id="palette-tabs" class="palette-tabs"></div>
@@ -230,6 +240,37 @@
             <canvas id="graphs-canvas" width="248" height="120"></canvas>
           </div>
 
+          <!-- Landing Radar & Planetary Entry Assistant (Auto-appears on descent!) -->
+          <div id="landing-radar" class="landing-radar hidden">
+            <div class="radar-header">
+              <span>🛬 LANDING RADAR</span>
+              <span id="radar-status" class="radar-badge safe">APPROACH</span>
+            </div>
+            <div class="radar-grid">
+              <div class="radar-cell">
+                <span class="radar-lbl">VERT VEL</span>
+                <span id="radar-vvel" class="radar-val">0.0 m/s</span>
+              </div>
+              <div class="radar-cell">
+                <span class="radar-lbl">HORIZ VEL</span>
+                <span id="radar-hvel" class="radar-val">0.0 m/s</span>
+              </div>
+              <div class="radar-cell">
+                <span class="radar-lbl">ALTITUDE</span>
+                <span id="radar-alt" class="radar-val">0 m</span>
+              </div>
+              <div class="radar-cell">
+                <span class="radar-lbl">STOP DIST</span>
+                <span id="radar-stop" class="radar-val">—</span>
+              </div>
+            </div>
+            <div class="radar-drift-wrap">
+              <div class="radar-drift-center"></div>
+              <div id="radar-drift-dot" class="radar-drift-dot" style="left: 50%"></div>
+            </div>
+            <button id="btn-radar-land-sas" class="tool-pill radar-btn" type="button">🎯 Enable LAND SAS (Kill Drift)</button>
+          </div>
+
           <!-- Flight Bottom-Left HUD: Navball + Smart SAS Pills -->
           <div id="flight-hud-left" class="hud-overlay-left hidden">
             <div class="hud-card navball-card">
@@ -249,6 +290,7 @@
                 <button class="sas-pill" data-sas="PROGRADE" type="button">PRO</button>
                 <button class="sas-pill" data-sas="RETROGRADE" type="button">RET</button>
                 <button class="sas-pill" data-sas="RADIAL_UP" type="button">UP</button>
+                <button class="sas-pill" data-sas="LAND" type="button">LAND</button>
                 <button class="sas-pill" data-sas="NODE" type="button">NODE</button>
               </div>
             </div>
@@ -343,7 +385,7 @@
     <div id="modal-presets" class="modal-backdrop hidden">
       <div class="modal-card">
         <div class="modal-header">
-          <span>ROCKET FLEET (10) &amp; BLUEPRINTS</span>
+          <span>ROCKET FLEET (12) &amp; BLUEPRINTS</span>
           <button id="btn-close-presets" class="btn-mini" type="button">✕</button>
         </div>
         <div class="modal-body">

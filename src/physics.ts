@@ -18,7 +18,7 @@ import {
 export const CD_DEFAULT = 0.25;
 
 export type FlightState = 'PRE_LAUNCH' | 'IN_FLIGHT' | 'LANDED' | 'SPLASHED' | 'CRASHED';
-export type SasMode = 'OFF' | 'HOLD' | 'PROGRADE' | 'RETROGRADE' | 'RADIAL_UP' | 'NODE';
+export type SasMode = 'OFF' | 'HOLD' | 'PROGRADE' | 'RETROGRADE' | 'RADIAL_UP' | 'LAND' | 'NODE';
 
 export interface SandboxConfig {
   infiniteFuel: boolean;
@@ -104,6 +104,11 @@ export interface OrbitalTelemetry {
   biomeName: string;
   altitude: number;
   speed: number;
+  verticalSpeed: number; // + climbing, - descending
+  horizontalSpeed: number; // + East/right, - West/left along surface
+  suicideBurnDist: number | null; // meters needed to stop vertical descent at full thrust
+  safeLandingSpeed: number; // m/s safe touchdown limit
+  landingApproach: boolean; // true when near surface & descending/ready for landing
   apoapsis: number;
   periapsis: number;
   eccentricity: number;
@@ -854,6 +859,18 @@ export function stepVesselPhysics(
         targetAngle = Math.atan2(vessel.vx, vessel.vy) + Math.PI;
       } else if (vessel.sasMode === 'RADIAL_UP') {
         targetAngle = radialUp;
+      } else if (vessel.sasMode === 'LAND') {
+        // Smart Planetary Landing Assist:
+        // Aim retrograde to kill horizontal & vertical velocity, then smoothly level upright when slow!
+        if (speed > 8) {
+          const retro = normalizeAngle(Math.atan2(vessel.vx, vessel.vy) + Math.PI);
+          // Clamp tilt relative to upright so we never point nose down into the ground
+          const relRetro = normalizeAngle(retro - radialUp);
+          const clampedTilt = Math.max(-Math.PI * 0.48, Math.min(Math.PI * 0.48, relRetro));
+          targetAngle = normalizeAngle(radialUp + clampedTilt);
+        } else {
+          targetAngle = radialUp;
+        }
       } else if (vessel.sasMode === 'NODE' && maneuverNode && maneuverNode.soi === vessel.soi) {
         const nSpd = Math.hypot(maneuverNode.vx, maneuverNode.vy) || 1;
         const px = maneuverNode.vx / nSpd;
@@ -1422,12 +1439,57 @@ export function computeTelemetry(
     stageFuelMax = totalFuelMax;
   }
 
+  // Surface-relative vertical (+ up, - down) and horizontal (+ East/CW, - West/CCW) speeds
+  const ux = vessel.x / r;
+  const uy = vessel.y / r;
+  // East tangent unit vector (clockwise 90 deg from radial up): (uy, -ux)
+  const tx = uy;
+  const ty = -ux;
+  const verticalSpeed = vessel.vx * ux + vessel.vy * uy;
+  const horizontalSpeed = vessel.vx * tx + vessel.vy * ty;
+
+  // Estimate max available upward deceleration for suicide-burn stop distance
+  let maxThrustAvail = 0;
+  for (const p of vessel.parts) {
+    const def = PARTS_CATALOG[p.type];
+    if (p.active && def.isEngine) {
+      maxThrustAvail += def.thrust * ((p.thrustLimit ?? 100) / 100);
+    }
+  }
+  if (maxThrustAvail <= 0) {
+    for (const p of vessel.parts) {
+      const def = PARTS_CATALOG[p.type];
+      if (def.isEngine) {
+        maxThrustAvail = Math.max(maxThrustAvail, def.thrust * ((p.thrustLimit ?? 100) / 100));
+      }
+    }
+  }
+  const maxAccel = vessel.mass > 0 ? maxThrustAvail / vessel.mass : 0;
+  const netDecel = maxAccel - localG;
+  const suicideBurnDist =
+    verticalSpeed < -2 && netDecel > 0.5
+      ? (verticalSpeed * verticalSpeed) / (2 * netDecel)
+      : null;
+
+  const safeLandingSpeed = vessel.legsDeployed || hasRoverWheels ? 24 : 14;
+  const approachAltLimit = Math.max(12000, bodyDef.atmoHeight * 1.6);
+  const landingApproach =
+    vessel.soi !== 'SUN' &&
+    vessel.state === 'IN_FLIGHT' &&
+    altitude < approachAltLimit &&
+    (verticalSpeed < 5 || periapsis < Math.max(1500, bodyDef.atmoHeight));
+
   return {
     soi: vessel.soi,
     bodyName: bodyDef.name,
     biomeName: biome.name,
     altitude,
     speed,
+    verticalSpeed,
+    horizontalSpeed,
+    suicideBurnDist,
+    safeLandingSpeed,
+    landingApproach,
     apoapsis,
     periapsis,
     eccentricity,

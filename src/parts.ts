@@ -6,20 +6,31 @@ export type PartType =
   | 'tank_sm'
   | 'tank_lg'
   | 'tank_xl'
+  | 'tank_super'
+  | 'tank_adapter_sm'
+  | 'tank_adapter_lg'
+  | 'tank_adapter_xl'
   | 'tank_rad'
   | 'tank_xenon'
   | 'battery'
+  | 'engine_superheavy'
   | 'engine_heavy'
+  | 'engine_raptor'
+  | 'engine_aerospike'
   | 'engine_liq'
   | 'engine_vac'
+  | 'engine_lander'
   | 'engine_nuke'
+  | 'engine_plasma'
   | 'engine_ion'
   | 'engine_micro'
   | 'srb'
   | 'srb_lg'
+  | 'srb_mega'
   | 'rcs'
   | 'decoupler'
   | 'decoupler_lg'
+  | 'decoupler_xl'
   | 'decoupler_rad'
   | 'fuel_pipe'
   | 'adapter'
@@ -335,6 +346,100 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     ],
     description: '1,800 kg strap-on liquid tank great for asparagus staging.'
   },
+  tank_super: {
+    type: 'tank_super',
+    name: 'Super-Heavy Tank (80px)',
+    shortName: 'Super Tank',
+    category: 'fuel',
+    width: 80,
+    height: 120,
+    dryMass: 3200,
+    fuelCapacity: 26000,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isFuelTank: true,
+    cost: 5200,
+    nodes: [
+      { x: 0, y: 60, dir: 'top' },
+      { x: 0, y: -60, dir: 'bottom' },
+      { x: -40, y: 0, dir: 'left' },
+      { x: 40, y: 0, dir: 'right' }
+    ],
+    description: '26,000 kg stainless-steel Super-Heavy interplanetary core tank.'
+  },
+  tank_adapter_sm: {
+    type: 'tank_adapter_sm',
+    name: 'Adapter Fuel Tank (40→20)',
+    shortName: 'Adp Tank S',
+    category: 'fuel',
+    width: 40,
+    height: 40,
+    dryMass: 240,
+    fuelCapacity: 1300,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isFuelTank: true,
+    cost: 480,
+    nodes: [
+      { x: 0, y: 20, dir: 'top' },
+      { x: 0, y: -20, dir: 'bottom' }
+    ],
+    description: '1,300 kg tapered fuel tank smoothly connecting 20px probes to 40px stacks.'
+  },
+  tank_adapter_lg: {
+    type: 'tank_adapter_lg',
+    name: 'Adapter Fuel Tank (60→40)',
+    shortName: 'Adp Tank M',
+    category: 'fuel',
+    width: 60,
+    height: 40,
+    dryMass: 520,
+    fuelCapacity: 3400,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isFuelTank: true,
+    cost: 950,
+    nodes: [
+      { x: 0, y: 20, dir: 'top' },
+      { x: 0, y: -20, dir: 'bottom' }
+    ],
+    description: '3,400 kg tapered fuel tank bridging 40px upper stages to 60px Jumbo cores.'
+  },
+  tank_adapter_xl: {
+    type: 'tank_adapter_xl',
+    name: 'Adapter Fuel Tank (80→60)',
+    shortName: 'Adp Tank L',
+    category: 'fuel',
+    width: 80,
+    height: 40,
+    dryMass: 900,
+    fuelCapacity: 6400,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isFuelTank: true,
+    cost: 1650,
+    nodes: [
+      { x: 0, y: 20, dir: 'top' },
+      { x: 0, y: -20, dir: 'bottom' }
+    ],
+    description: '6,400 kg tapered fuel tank bridging 60px Jumbo stages to 80px Super-Heavy boosters.'
+  },
   tank_xenon: {
     type: 'tank_xenon',
     name: 'Xenon Gas Tank',
@@ -388,6 +493,29 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
   },
 
   // === PROPULSION ===
+  engine_superheavy: {
+    type: 'engine_superheavy',
+    name: 'Super-Heavy Cluster (80px)',
+    shortName: 'Super Eng',
+    category: 'propulsion',
+    width: 80,
+    height: 40,
+    dryMass: 2900,
+    fuelCapacity: 0,
+    thrust: 940000,
+    isp: 178,
+    gimbalMaxRad: (6 * Math.PI) / 180,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 1,
+    isEngine: true,
+    cost: 6800,
+    nodes: [
+      { x: 0, y: 20, dir: 'top' },
+      { x: 0, y: -20, dir: 'bottom' }
+    ],
+    description: '940 kN triple-bell Super-Heavy methalox cluster (Isp 178s).'
+  },
   engine_heavy: {
     type: 'engine_heavy',
     name: 'Titan Heavy Lifter',
@@ -410,6 +538,125 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
       { x: 0, y: -20, dir: 'bottom' }
     ],
     description: '440 kN twin-bell heavy booster engine (Isp 168s).'
+  },
+  engine_raptor: {
+    type: 'engine_raptor',
+    name: 'Raptor Methalox Engine',
+    shortName: 'Raptor Eng',
+    category: 'propulsion',
+    width: 40,
+    height: 40,
+    dryMass: 640,
+    fuelCapacity: 0,
+    thrust: 225000,
+    isp: 188,
+    gimbalMaxRad: (8 * Math.PI) / 180,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 1,
+    isEngine: true,
+    cost: 2400,
+    nodes: [
+      { x: 0, y: 20, dir: 'top' },
+      { x: 0, y: -20, dir: 'bottom' }
+    ],
+    description: '225 kN high-thrust full-flow methalox engine (Isp 188s, 8° gimbal).'
+  },
+  engine_aerospike: {
+    type: 'engine_aerospike',
+    name: 'Linear Aerospike',
+    shortName: 'Aerospike',
+    category: 'propulsion',
+    width: 40,
+    height: 40,
+    dryMass: 680,
+    fuelCapacity: 0,
+    thrust: 195000,
+    isp: 210,
+    gimbalMaxRad: (6 * Math.PI) / 180,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 1,
+    isEngine: true,
+    cost: 2900,
+    nodes: [
+      { x: 0, y: 20, dir: 'top' },
+      { x: 0, y: -20, dir: 'bottom' }
+    ],
+    description: '195 kN altitude-compensating SSTO aerospike (Isp 210s).'
+  },
+  engine_lander: {
+    type: 'engine_lander',
+    name: 'Descent Lander Engine',
+    shortName: 'Lander Eng',
+    category: 'propulsion',
+    width: 40,
+    height: 20,
+    dryMass: 320,
+    fuelCapacity: 0,
+    thrust: 54000,
+    isp: 232,
+    gimbalMaxRad: (10 * Math.PI) / 180,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 2,
+    isEngine: true,
+    cost: 1500,
+    nodes: [
+      { x: 0, y: 10, dir: 'top' },
+      { x: 0, y: -10, dir: 'bottom' }
+    ],
+    description: '54 kN low-profile planetary lander engine with wide 10° gimbal!'
+  },
+  engine_plasma: {
+    type: 'engine_plasma',
+    name: 'Hall-Effect Plasma Drive',
+    shortName: 'Plasma Eng',
+    category: 'propulsion',
+    width: 40,
+    height: 20,
+    dryMass: 360,
+    fuelCapacity: 0,
+    electricDrain: 24,
+    thrust: 38000,
+    isp: 1650,
+    gimbalMaxRad: (5 * Math.PI) / 180,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 2,
+    isEngine: true,
+    isIon: true,
+    cost: 5800,
+    nodes: [
+      { x: 0, y: 10, dir: 'top' },
+      { x: 0, y: -10, dir: 'bottom' }
+    ],
+    description: '38 kN interplanetary Xenon + Electric plasma thruster (Isp 1,650s!).'
+  },
+  srb_mega: {
+    type: 'srb_mega',
+    name: 'Mega Solid Booster',
+    shortName: 'Mega SRB',
+    category: 'propulsion',
+    width: 40,
+    height: 120,
+    dryMass: 1700,
+    fuelCapacity: 9500,
+    thrust: 460000,
+    isp: 135,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 1,
+    isEngine: true,
+    isSolid: true,
+    cost: 2900,
+    nodes: [
+      { x: 0, y: 60, dir: 'top' },
+      { x: -20, y: 0, dir: 'left' },
+      { x: 20, y: 0, dir: 'right' }
+    ],
+    description: '460 kN giant solid booster for Super-Heavy launches.'
   },
   engine_liq: {
     type: 'engine_liq',
@@ -651,6 +898,29 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
       { x: 0, y: -10, dir: 'bottom' }
     ],
     description: 'Separates 60px Jumbo stages cleanly.'
+  },
+  decoupler_xl: {
+    type: 'decoupler_xl',
+    name: 'Super-Heavy Decoupler (80px)',
+    shortName: 'XL Decoup',
+    category: 'structural',
+    width: 80,
+    height: 20,
+    dryMass: 460,
+    fuelCapacity: 0,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 2,
+    isDecoupler: true,
+    cost: 950,
+    nodes: [
+      { x: 0, y: 10, dir: 'top' },
+      { x: 0, y: -10, dir: 'bottom' }
+    ],
+    description: 'Separates 80px Super-Heavy booster stages cleanly.'
   },
   decoupler_rad: {
     type: 'decoupler_rad',
@@ -984,20 +1254,31 @@ export const PART_ORDER: PartType[] = [
   'tank_sm',
   'tank_lg',
   'tank_xl',
+  'tank_super',
+  'tank_adapter_sm',
+  'tank_adapter_lg',
+  'tank_adapter_xl',
   'tank_rad',
   'tank_xenon',
   'battery',
+  'engine_superheavy',
   'engine_heavy',
+  'engine_raptor',
+  'engine_aerospike',
   'engine_liq',
   'engine_vac',
+  'engine_lander',
   'engine_nuke',
+  'engine_plasma',
   'engine_ion',
   'engine_micro',
   'srb',
   'srb_lg',
+  'srb_mega',
   'rcs',
   'decoupler',
   'decoupler_lg',
+  'decoupler_xl',
   'decoupler_rad',
   'fuel_pipe',
   'adapter',
@@ -1273,6 +1554,53 @@ export const PRESET_FLEET: PresetDef[] = [
       createPartInstance('landing_leg', 40, -20, 0),
       createPartInstance('engine_heavy', 0, -60, 1)
     ]
+  },
+  {
+    id: 'super_heavy',
+    name: 'Super-Heavy Interplanetary',
+    subtitle: '80px Super-Heavy + Adapter Fuel Tanks + Raptor & Lander (~6,100 m/s!)',
+    build: () => [
+      createPartInstance('parachute', 0, 270, 4),
+      createPartInstance('capsule', 0, 240, 0),
+      createPartInstance('heatshield', 0, 210, 0),
+      createPartInstance('tank_sm', 0, 180, 0),
+      createPartInstance('landing_leg', -30, 160, 0),
+      createPartInstance('landing_leg', 30, 160, 0),
+      createPartInstance('engine_lander', 0, 150, 3),
+      createPartInstance('decoupler', 0, 130, 3),
+      createPartInstance('tank_adapter_lg', 0, 100, 0),
+      createPartInstance('tank_xl', 0, 30, 0),
+      createPartInstance('engine_nuke', 0, -50, 2),
+      createPartInstance('decoupler_lg', 0, -90, 2),
+      createPartInstance('tank_adapter_xl', 0, -120, 0),
+      createPartInstance('tank_super', 0, -200, 0),
+      createPartInstance('airbrake', -50, -150, 0),
+      createPartInstance('airbrake', 50, -150, 0),
+      createPartInstance('fin', -50, -240, 0),
+      createPartInstance('fin', 50, -240, 0),
+      createPartInstance('engine_superheavy', 0, -280, 1)
+    ]
+  },
+  {
+    id: 'plasma_cruiser',
+    name: 'Outer-System Plasma Cruiser',
+    subtitle: 'Raptor Booster + Adapter Tank + Hall-Effect Plasma Drive (Isp 1,650s)',
+    build: () => [
+      createPartInstance('probe', 0, 190, 0),
+      createPartInstance('solar', -30, 190, 0),
+      createPartInstance('solar', 30, 190, 0),
+      createPartInstance('science_lab', 0, 160, 0),
+      createPartInstance('battery', 0, 130, 0),
+      createPartInstance('tank_xenon', -10, 110, 0),
+      createPartInstance('tank_xenon', 10, 110, 0),
+      createPartInstance('engine_plasma', 0, 90, 2),
+      createPartInstance('decoupler', 0, 70, 2),
+      createPartInstance('tank_adapter_lg', 0, 40, 0),
+      createPartInstance('tank_xl', 0, -30, 0),
+      createPartInstance('engine_heavy', 0, -100, 1),
+      createPartInstance('fin', -40, -60, 0),
+      createPartInstance('fin', 40, -60, 0)
+    ]
   }
 ];
 
@@ -1456,6 +1784,7 @@ export function drawPart(
     case 'tank_sm':
     case 'tank_lg':
     case 'tank_xl':
+    case 'tank_super':
     case 'tank_rad': {
       const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
       if (def.type === 'tank_xl') {
@@ -1463,6 +1792,13 @@ export function drawPart(
         grad.addColorStop(0.35, '#fb923c');
         grad.addColorStop(0.7, '#ea580c');
         grad.addColorStop(1, '#9a3412');
+      } else if (def.type === 'tank_super') {
+        // Stainless Starship chrome sheen!
+        grad.addColorStop(0, '#64748b');
+        grad.addColorStop(0.28, '#f8fafc');
+        grad.addColorStop(0.55, '#cbd5e1');
+        grad.addColorStop(0.85, '#94a3b8');
+        grad.addColorStop(1, '#475569');
       } else if (def.type === 'tank_rad') {
         grad.addColorStop(0, '#475569');
         grad.addColorStop(0.4, '#e2e8f0');
@@ -1476,9 +1812,16 @@ export function drawPart(
       ctx.fillStyle = grad;
       ctx.fillRect(-hw, -hh, w, h);
 
-      ctx.fillStyle = def.type === 'tank_xl' ? '#f8fafc' : def.type === 'tank_rad' ? '#0ea5e9' : '#ea580c';
+      ctx.fillStyle =
+        def.type === 'tank_xl'
+          ? '#f8fafc'
+          : def.type === 'tank_super'
+            ? '#0284c7'
+            : def.type === 'tank_rad'
+              ? '#0ea5e9'
+              : '#ea580c';
       ctx.fillRect(-hw, -hh + 5, w, 5);
-      if (def.type === 'tank_lg' || def.type === 'tank_xl') {
+      if (def.type === 'tank_lg' || def.type === 'tank_xl' || def.type === 'tank_super') {
         ctx.fillRect(-hw, hh - 10, w, 5);
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
         ctx.lineWidth = 1;
@@ -1493,9 +1836,60 @@ export function drawPart(
 
       if (opts.fuelRatio !== undefined) {
         const barH = (h - 8) * Math.max(0, Math.min(1, opts.fuelRatio));
-        ctx.fillStyle = def.type === 'tank_xl' ? 'rgba(255, 255, 255, 0.38)' : 'rgba(56, 189, 248, 0.4)';
+        ctx.fillStyle =
+          def.type === 'tank_xl' ? 'rgba(255, 255, 255, 0.38)' : 'rgba(56, 189, 248, 0.4)';
         ctx.fillRect(-3, hh - 4 - barH, 6, barH);
       }
+      break;
+    }
+
+    case 'tank_adapter_sm':
+    case 'tank_adapter_lg':
+    case 'tank_adapter_xl': {
+      const topHw = def.type === 'tank_adapter_sm' ? 10 : def.type === 'tank_adapter_lg' ? 20 : 30;
+      const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      if (def.type === 'tank_adapter_xl') {
+        grad.addColorStop(0, '#64748b');
+        grad.addColorStop(0.35, '#f8fafc');
+        grad.addColorStop(0.7, '#cbd5e1');
+        grad.addColorStop(1, '#475569');
+      } else {
+        grad.addColorStop(0, '#94a3b8');
+        grad.addColorStop(0.32, '#f1f5f9');
+        grad.addColorStop(0.7, '#cbd5e1');
+        grad.addColorStop(1, '#64748b');
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(-topHw, -hh);
+      ctx.lineTo(topHw, -hh);
+      ctx.lineTo(hw, hh);
+      ctx.lineTo(-hw, hh);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Aerospace stripe along lower bevel
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = def.type === 'tank_adapter_xl' ? '#0284c7' : '#ea580c';
+      ctx.fillRect(-hw, hh - 9, w, 5);
+      if (opts.fuelRatio !== undefined) {
+        const barH = (h - 8) * Math.max(0, Math.min(1, opts.fuelRatio));
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
+        ctx.fillRect(-3, hh - 4 - barH, 6, barH);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-topHw, -hh);
+      ctx.lineTo(topHw, -hh);
+      ctx.lineTo(hw, hh);
+      ctx.lineTo(-hw, hh);
+      ctx.closePath();
+      ctx.stroke();
       break;
     }
 
@@ -1525,21 +1919,31 @@ export function drawPart(
       break;
     }
 
+    case 'engine_superheavy':
     case 'engine_heavy': {
+      const isSuper = def.type === 'engine_superheavy';
       ctx.fillStyle = '#334155';
       ctx.fillRect(-hw + 2, -hh, w - 4, 10);
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(-hw + 2, -hh, w - 4, 10);
 
-      for (const nx of [-14, 14]) {
+      const offsets = isSuper ? [-24, 0, 24] : [-14, 14];
+      for (const nx of offsets) {
         ctx.save();
         ctx.translate(nx, -hh + 10);
         if (opts.gimbalAngle) ctx.rotate(opts.gimbalAngle);
         if (opts.isFiring && (opts.throttle ?? 0) > 0.02) {
           const t = opts.throttle ?? 1;
           const flicker = 0.88 + 0.24 * Math.sin(time * 70 + nx);
-          drawPlume(ctx, 27, 9 + 6 * t, (44 + 74 * t) * flicker, 'kerolox', air);
+          drawPlume(
+            ctx,
+            27,
+            9 + 6 * t,
+            (isSuper ? 56 + 86 * t : 44 + 74 * t) * flicker,
+            isSuper ? 'vacuum' : 'kerolox',
+            air
+          );
         }
         const bellGrad = ctx.createLinearGradient(-12, 0, 12, 0);
         bellGrad.addColorStop(0, '#1e293b');
@@ -1562,21 +1966,73 @@ export function drawPart(
       break;
     }
 
+    case 'engine_aerospike': {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-hw + 2, -hh, w - 4, 10);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-hw + 2, -hh, w - 4, 10);
+
+      ctx.save();
+      ctx.translate(0, -hh + 10);
+      if (opts.gimbalAngle) ctx.rotate(opts.gimbalAngle);
+
+      if (opts.isFiring && (opts.throttle ?? 0) > 0.02) {
+        const t = opts.throttle ?? 1;
+        const flicker = 0.9 + 0.2 * Math.sin(time * 72);
+        drawPlume(ctx, 24, 12 + 6 * t, (38 + 64 * t) * flicker, 'vacuum', air);
+      }
+
+      // Linear wedge spike
+      const spikeGrad = ctx.createLinearGradient(-16, 0, 16, 0);
+      spikeGrad.addColorStop(0, '#1e293b');
+      spikeGrad.addColorStop(0.5, '#cbd5e1');
+      spikeGrad.addColorStop(1, '#0f172a');
+      ctx.beginPath();
+      ctx.moveTo(-16, 0);
+      ctx.lineTo(16, 0);
+      ctx.lineTo(2, 28);
+      ctx.lineTo(-2, 28);
+      ctx.closePath();
+      ctx.fillStyle = spikeGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'engine_raptor':
+    case 'engine_lander':
+    case 'engine_plasma':
     case 'engine_liq':
     case 'engine_vac':
     case 'engine_nuke':
     case 'engine_ion':
     case 'engine_micro': {
       const isVac = def.type === 'engine_vac';
+      const isRaptor = def.type === 'engine_raptor';
+      const isLander = def.type === 'engine_lander';
+      const isPlasma = def.type === 'engine_plasma';
       const isNuke = def.type === 'engine_nuke';
-      const isIon = def.type === 'engine_ion';
+      const isIon = def.type === 'engine_ion' || isPlasma;
       const isMicro = def.type === 'engine_micro';
-      const collarH = isMicro || isIon ? 6 : isNuke ? 22 : 8;
+      const collarH = isMicro || isIon || isLander ? 6 : isNuke ? 22 : 8;
 
-      ctx.fillStyle = isNuke ? '#eab308' : isIon ? '#1e3a8a' : isVac ? '#1e293b' : '#475569';
+      ctx.fillStyle = isNuke
+        ? '#eab308'
+        : isIon
+          ? '#1e3a8a'
+          : isRaptor
+            ? '#0f172a'
+            : isLander
+              ? '#b45309'
+              : isVac
+                ? '#1e293b'
+                : '#475569';
       ctx.fillRect(-hw * 0.85, -hh, w * 0.85, collarH);
       if (isNuke) {
-        // Nuclear reactor housing stripes
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(-hw * 0.85, -hh + 6, w * 0.85, 5);
         ctx.fillStyle = '#34d399';
@@ -1593,16 +2049,29 @@ export function drawPart(
       if (opts.gimbalAngle) ctx.rotate(opts.gimbalAngle);
 
       const bellH = h - collarH - 2;
-      const topW = isMicro || isIon ? 4 : isVac ? 6 : 8;
-      const botW = isMicro || isIon ? 8 : isVac ? 18 : 15;
+      const topW = isMicro || def.type === 'engine_ion' ? 4 : isPlasma ? 10 : isVac || isLander ? 6 : 8;
+      const botW = isMicro || def.type === 'engine_ion' ? 8 : isPlasma ? 15 : isVac ? 18 : isLander ? 13 : 15;
 
       if (opts.isFiring && (opts.throttle ?? 0) > 0.02) {
         const t = opts.throttle ?? 1;
         const flicker = 0.9 + 0.2 * Math.sin(time * 68);
-        const mode = isIon ? 'ion' : isNuke ? 'nuclear' : isVac ? 'vacuum' : 'kerolox';
-        const baseLen = isIon ? 34 : isMicro ? 20 : isNuke ? 46 : 34;
-        const maxAdd = isIon ? 26 : isMicro ? 28 : 54;
-        drawPlume(ctx, bellH, (isMicro || isIon ? 5 : 9) + 6 * t, (baseLen + maxAdd * t) * flicker, mode, air);
+        const mode = isIon
+          ? 'ion'
+          : isNuke
+            ? 'nuclear'
+            : isVac || isRaptor
+              ? 'vacuum'
+              : 'kerolox';
+        const baseLen = isPlasma ? 42 : isIon ? 34 : isMicro || isLander ? 22 : isNuke ? 46 : 36;
+        const maxAdd = isIon ? 28 : isMicro || isLander ? 30 : 58;
+        drawPlume(
+          ctx,
+          bellH,
+          (isMicro || def.type === 'engine_ion' ? 5 : 9) + 6 * t,
+          (baseLen + maxAdd * t) * flicker,
+          mode,
+          air
+        );
       }
 
       const bellGrad = ctx.createLinearGradient(-botW, 0, botW, 0);
@@ -1614,6 +2083,10 @@ export function drawPart(
         bellGrad.addColorStop(0, '#065f46');
         bellGrad.addColorStop(0.45, '#94a3b8');
         bellGrad.addColorStop(1, '#064e3b');
+      } else if (isRaptor) {
+        bellGrad.addColorStop(0, '#1e293b');
+        bellGrad.addColorStop(0.45, '#e2e8f0');
+        bellGrad.addColorStop(1, '#0f172a');
       } else if (isVac) {
         bellGrad.addColorStop(0, '#312e81');
         bellGrad.addColorStop(0.4, '#94a3b8');
@@ -1641,8 +2114,9 @@ export function drawPart(
     }
 
     case 'srb':
-    case 'srb_lg': {
-      const noseH = 14;
+    case 'srb_lg':
+    case 'srb_mega': {
+      const noseH = def.type === 'srb_mega' ? 22 : 14;
       ctx.beginPath();
       ctx.moveTo(-hw, -hh + noseH);
       ctx.lineTo(0, -hh);
@@ -1660,9 +2134,9 @@ export function drawPart(
       grad.addColorStop(1, '#64748b');
       ctx.fillStyle = grad;
       ctx.fillRect(-hw, -hh + noseH, w, h - noseH - 8);
-      ctx.fillStyle = def.type === 'srb_lg' ? '#b91c1c' : '#dc2626';
-      ctx.fillRect(-hw, -hh + noseH + 2, w, 5);
-      if (def.type === 'srb_lg') ctx.fillRect(-hw, 0, w, 4);
+      ctx.fillStyle = def.type === 'srb_mega' ? '#991b1b' : def.type === 'srb_lg' ? '#b91c1c' : '#dc2626';
+      ctx.fillRect(-hw, -hh + noseH + 2, w, 6);
+      if (def.type !== 'srb') ctx.fillRect(-hw, 0, w, 4);
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(-hw, hh - 14, w, 4);
       ctx.strokeStyle = '#1e293b';
@@ -1671,15 +2145,17 @@ export function drawPart(
 
       if (opts.isFiring) {
         const flicker = 0.88 + 0.24 * Math.sin(time * 78);
-        const len = (def.type === 'srb_lg' ? 92 : 68) * flicker;
-        drawPlume(ctx, hh, def.type === 'srb_lg' ? 11 : 9, len, 'solid', air);
+        const len = (def.type === 'srb_mega' ? 124 : def.type === 'srb_lg' ? 92 : 68) * flicker;
+        const pw = def.type === 'srb_mega' ? 16 : def.type === 'srb_lg' ? 11 : 9;
+        drawPlume(ctx, hh, pw, len, 'solid', air);
       }
 
+      const nw = def.type === 'srb_mega' ? 13 : 9;
       ctx.beginPath();
-      ctx.moveTo(-6, hh - 8);
-      ctx.lineTo(6, hh - 8);
-      ctx.lineTo(9, hh);
-      ctx.lineTo(-9, hh);
+      ctx.moveTo(-nw * 0.68, hh - 8);
+      ctx.lineTo(nw * 0.68, hh - 8);
+      ctx.lineTo(nw, hh);
+      ctx.lineTo(-nw, hh);
       ctx.closePath();
       ctx.fillStyle = '#334155';
       ctx.fill();
@@ -1713,7 +2189,8 @@ export function drawPart(
     }
 
     case 'decoupler':
-    case 'decoupler_lg': {
+    case 'decoupler_lg':
+    case 'decoupler_xl': {
       ctx.fillStyle = '#334155';
       ctx.fillRect(-hw, -hh, w, h);
       ctx.fillStyle = '#facc15';

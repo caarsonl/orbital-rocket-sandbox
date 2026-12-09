@@ -57,7 +57,8 @@ export const G0 = 9.81;
 export const R_PLANET = 60000;
 export const ATMO_HEIGHT = 7000;
 
-const MU_SUN = 9.2e12;
+// Vastly expanded Solar System gravitational parameters
+const MU_SUN = 4.8e13;
 const MU_EARTH = G0 * R_PLANET * R_PLANET; // 3.5316e10
 const MU_JUPITER = 22.0 * 145000 * 145000; // 4.6255e11
 const MU_SATURN = 11.5 * 125000 * 125000; // 1.7969e11
@@ -85,8 +86,8 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     id: 'SUN',
     name: 'Sol',
     parentId: null,
-    radius: 240000,
-    surfaceG: 159.7,
+    radius: 420000,
+    surfaceG: 272.1,
     muOverride: MU_SUN,
     orbitRadius: 0,
     orbitPhase0: 0,
@@ -96,7 +97,7 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     rho0: 0,
     colorBody: '#fde047',
     colorCrust: '#f59e0b',
-    colorAtmo: 'rgba(251, 191, 36, 0.45)',
+    colorAtmo: 'rgba(251, 191, 36, 0.48)',
     isStar: true,
     biomes: [{ name: 'Solar Photosphere', startAngle: -Math.PI, endAngle: Math.PI, color: '#f59e0b' }]
   }),
@@ -108,9 +109,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_SUN,
     radius: 16000,
     surfaceG: 3.7,
-    orbitRadius: 780000,
-    orbitPhase0: 1.1,
-    soiRadius: 120000,
+    orbitRadius: 3400000, // 3.4 Mm
+    orbitPhase0: 1.05,
+    soiRadius: 380000,
     atmoHeight: 0,
     scaleHeight: 1,
     rho0: 0,
@@ -127,9 +128,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_SUN,
     radius: 54000,
     surfaceG: 8.9,
-    orbitRadius: 1280000,
-    orbitPhase0: 2.4,
-    soiRadius: 210000,
+    orbitRadius: 6400000, // 6.4 Mm
+    orbitPhase0: 2.35,
+    soiRadius: 680000,
     atmoHeight: 11000,
     scaleHeight: 1800,
     rho0: 2.8,
@@ -148,9 +149,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     radius: R_PLANET,
     surfaceG: G0,
     muOverride: MU_EARTH,
-    orbitRadius: 1900000,
-    orbitPhase0: Math.PI / 2, // Starts at +Y above Sun
-    soiRadius: 360000,
+    orbitRadius: 10000000, // 10.0 Mm (1 AU in game scale)
+    orbitPhase0: Math.PI / 2,
+    soiRadius: 1200000,
     atmoHeight: ATMO_HEIGHT,
     scaleHeight: 1200,
     rho0: 1.225,
@@ -176,9 +177,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_EARTH,
     radius: 14000,
     surfaceG: 2.2,
-    orbitRadius: 220000,
+    orbitRadius: 520000, // 520 km from Earth (2.4x farther!)
     orbitPhase0: 0.55,
-    soiRadius: 48000,
+    soiRadius: 115000,
     atmoHeight: 0,
     scaleHeight: 1,
     rho0: 0,
@@ -199,12 +200,12 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_SUN,
     radius: 34000,
     surfaceG: 3.8,
-    orbitRadius: 2800000,
-    orbitPhase0: 1.15, // Nice transfer phase ahead of Earth!
-    soiRadius: 220000,
+    orbitRadius: 16800000, // 16.8 Mm
+    orbitPhase0: 1.12,
+    soiRadius: 950000,
     atmoHeight: 4800,
     scaleHeight: 950,
-    rho0: 0.16,
+    rho0: 0.18,
     colorBody: '#7c2d12',
     colorCrust: '#ea580c',
     colorAtmo: 'rgba(251, 146, 60, 0.28)',
@@ -222,9 +223,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_SUN,
     radius: 7000,
     surfaceG: 0.75,
-    orbitRadius: 3650000,
-    orbitPhase0: 0.25,
-    soiRadius: 95000,
+    orbitRadius: 24800000, // 24.8 Mm
+    orbitPhase0: 0.3,
+    soiRadius: 450000,
     atmoHeight: 0,
     scaleHeight: 1,
     rho0: 0,
@@ -242,9 +243,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     radius: 145000,
     surfaceG: 22.0,
     muOverride: MU_JUPITER,
-    orbitRadius: 5100000,
-    orbitPhase0: 2.0,
-    soiRadius: 680000,
+    orbitRadius: 38000000, // 38.0 Mm
+    orbitPhase0: 2.05,
+    soiRadius: 3200000,
     atmoHeight: 18000,
     scaleHeight: 2800,
     rho0: 2.2,
@@ -262,9 +263,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_JUPITER,
     radius: 13000,
     surfaceG: 1.5,
-    orbitRadius: 340000,
+    orbitRadius: 960000,
     orbitPhase0: 0.7,
-    soiRadius: 56000,
+    soiRadius: 150000,
     atmoHeight: 0,
     scaleHeight: 1,
     rho0: 0,
@@ -282,9 +283,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     radius: 125000,
     surfaceG: 11.5,
     muOverride: MU_SATURN,
-    orbitRadius: 7100000,
-    orbitPhase0: 4.1,
-    soiRadius: 620000,
+    orbitRadius: 56000000, // 56.0 Mm
+    orbitPhase0: 4.05,
+    soiRadius: 2900000,
     atmoHeight: 16000,
     scaleHeight: 2600,
     rho0: 1.6,
@@ -303,9 +304,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_SATURN,
     radius: 18000,
     surfaceG: 1.7,
-    orbitRadius: 340000,
+    orbitRadius: 980000,
     orbitPhase0: 1.8,
-    soiRadius: 65000,
+    soiRadius: 170000,
     atmoHeight: 5500,
     scaleHeight: 1400,
     rho0: 1.4,
@@ -322,9 +323,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_SUN,
     radius: 85000,
     surfaceG: 8.7,
-    orbitRadius: 9200000,
-    orbitPhase0: 5.3,
-    soiRadius: 460000,
+    orbitRadius: 76000000, // 76.0 Mm
+    orbitPhase0: 5.25,
+    soiRadius: 2300000,
     atmoHeight: 12000,
     scaleHeight: 2200,
     rho0: 1.4,
@@ -343,9 +344,9 @@ export const SOLAR_SYSTEM: Record<BodyId, CelestialBodyDef> = {
     parentMu: MU_SUN,
     radius: 82000,
     surfaceG: 11.0,
-    orbitRadius: 11400000,
-    orbitPhase0: 3.1,
-    soiRadius: 480000,
+    orbitRadius: 98000000, // 98.0 Mm
+    orbitPhase0: 3.15,
+    soiRadius: 2400000,
     atmoHeight: 12000,
     scaleHeight: 2100,
     rho0: 1.5,
@@ -410,59 +411,6 @@ export function getAllBodyStates(worldTime: number): Record<BodyId, BodyState> {
     states[id] = getBodyState(id, worldTime);
   }
   return states;
-}
-
-/**
- * Returns the dominant SOI body for a world position (x, y) at worldTime.
- * Checks moons first, then planets, then falls back to SUN.
- */
-export function getDominantSoi(
-  x: number,
-  y: number,
-  worldTime: number,
-  cachedStates?: Record<BodyId, BodyState>
-): { id: BodyId; def: CelestialBodyDef; state: BodyState; dist: number } {
-  const states = cachedStates ?? getAllBodyStates(worldTime);
-
-  // Check moons first (smallest SOI)
-  const moons: BodyId[] = ['LUNA', 'EUROPA', 'TITAN'];
-  for (const id of moons) {
-    const def = SOLAR_SYSTEM[id];
-    const st = states[id];
-    const d = Math.hypot(x - st.x, y - st.y);
-    if (d <= def.soiRadius) {
-      return { id, def, state: st, dist: d };
-    }
-  }
-
-  // Check planets & asteroid
-  const planets: BodyId[] = [
-    'MERCURY',
-    'VENUS',
-    'EARTH',
-    'MARS',
-    'CERES',
-    'JUPITER',
-    'SATURN',
-    'URANUS',
-    'NEPTUNE'
-  ];
-  for (const id of planets) {
-    const def = SOLAR_SYSTEM[id];
-    const st = states[id];
-    const d = Math.hypot(x - st.x, y - st.y);
-    if (d <= def.soiRadius) {
-      return { id, def, state: st, dist: d };
-    }
-  }
-
-  const sun = states.SUN;
-  return {
-    id: 'SUN',
-    def: SOLAR_SYSTEM.SUN,
-    state: sun,
-    dist: Math.hypot(x - sun.x, y - sun.y)
-  };
 }
 
 export function getBodyAirDensity(def: CelestialBodyDef, altitude: number): number {

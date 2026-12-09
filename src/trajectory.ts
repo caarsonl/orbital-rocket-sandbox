@@ -158,10 +158,10 @@ export function predictTrajectoryRK4(
     const alt = rCurr - def.radius;
     const dt =
       soi === 'SUN'
-        ? Math.min(240, Math.max(15, rCurr / 38000))
+        ? Math.min(1800, Math.max(40, rCurr / 12000))
         : alt < def.atmoHeight
           ? 1.5
-          : Math.min(18, 2.0 + alt / 14000);
+          : Math.min(28, 2.0 + alt / 14000);
 
     const next = rk4StepLocal(soi, x, y, vx, vy, mass, dt, noDrag);
     const utNext = ut + dt;
