@@ -31,6 +31,7 @@ import {
   createVesselFromParts,
   dockVessels,
   findDockableVessel,
+  getAttachedRocketParts,
   getVesselHelioPos,
   localToWorldDelta,
   stepVesselPhysics,
@@ -1457,7 +1458,7 @@ class GameApp {
   ): void {
     const parts =
       this.mode === 'VAB'
-        ? this.vab.parts
+        ? getAttachedRocketParts(this.vab.parts).attached
         : this.playerVessel
           ? this.playerVessel.parts
           : [];

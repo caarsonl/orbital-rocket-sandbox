@@ -11,7 +11,7 @@ import {
   createPresetTwoStageRocket,
   drawPart
 } from './parts';
-import { computeMassProperties, getConnectedParts } from './physics';
+import { computeMassProperties, getAttachedRocketParts, getConnectedParts } from './physics';
 
 export interface StageStat {
   stage: number;
@@ -521,6 +521,7 @@ export class VabEditor {
   }
 
   public computeStats(): VabStats {
+    const { attached, detached } = getAttachedRocketParts(this.parts);
     let totalMassKg = 0;
     let totalCost = 0;
     let hasCommand = false;
@@ -529,7 +530,7 @@ export class VabEditor {
     let hasStage1Engine = false;
     let hasStage1Decoupler = false;
 
-    for (const p of this.parts) {
+    for (const p of attached) {
       const def = PARTS_CATALOG[p.type];
       const pct = (p.fuelPercent ?? 100) / 100;
       totalMassKg += def.dryMass + (def.fuelCapacity + (def.xenonCapacity ?? 0)) * pct;
@@ -542,7 +543,7 @@ export class VabEditor {
     }
 
     let stage1Thrust = 0;
-    for (const p of this.parts) {
+    for (const p of attached) {
       if (p.stage === 1) {
         const lim = (p.thrustLimit ?? 100) / 100;
         stage1Thrust += PARTS_CATALOG[p.type].thrust * lim;
@@ -550,11 +551,11 @@ export class VabEditor {
     }
     const stage1Twr = totalMassKg > 0 ? stage1Thrust / (totalMassKg * G0) : 0;
 
-    const maxStage = this.parts.reduce((m, p) => Math.max(m, p.stage), 0);
+    const maxStage = attached.reduce((m, p) => Math.max(m, p.stage), 0);
     let totalDeltaV = 0;
     const stages: Record<number, StageStat> = {};
 
-    let simParts: PlacedPart[] = this.parts.map((p) => {
+    let simParts: PlacedPart[] = attached.map((p) => {
       const def = PARTS_CATALOG[p.type];
       const pct = (p.fuelPercent ?? 100) / 100;
       return {
@@ -637,6 +638,11 @@ export class VabEditor {
 
     // Smart Liftoff Pre-Flight Warnings
     const warnings: string[] = [];
+    if (detached.length > 0) {
+      warnings.push(
+        `${detached.length} detached part${detached.length > 1 ? 's' : ''} — attach to rocket or delete (won't launch)`
+      );
+    }
     if (!hasCommand) warnings.push('Add a Command Capsule or Probe Core');
     if (!hasStage1Engine) warnings.push('Assign at least one Engine to Stage 1');
     else if (stage1Twr < 1.05) warnings.push(`Low Liftoff TWR (${stage1Twr.toFixed(2)} < 1.05)`);
@@ -649,7 +655,7 @@ export class VabEditor {
       stage1Twr,
       totalDeltaV,
       hasCommand,
-      partCount: this.parts.length,
+      partCount: attached.length,
       stages,
       warnings
     };
@@ -762,12 +768,17 @@ export class VabEditor {
     ctx.lineTo(origin.sx + 200 * this.zoom, floor.sy);
     ctx.stroke();
 
+    const { attached, detached } = getAttachedRocketParts(this.parts);
+    const detachedIds = new Set(detached.map((p) => p.id));
+
     for (const p of this.parts) {
       const def = PARTS_CATALOG[p.type];
       const sp = this.vabToScreen(p.x, p.y, width, height);
+      const isDetached = detachedIds.has(p.id);
       ctx.save();
       ctx.translate(sp.sx, sp.sy);
       ctx.scale(this.zoom, this.zoom);
+      if (isDetached) ctx.globalAlpha = 0.48;
       drawPart(ctx, def, {
         selected: p.id === this.selectedPartId,
         hovered: p.id === this.hoveredPartId,
@@ -775,6 +786,18 @@ export class VabEditor {
         partX: p.x,
         rotation: p.rotation ?? 0
       });
+      if (isDetached) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(-def.width / 2 - 3, -def.height / 2 - 3, def.width + 6, def.height + 6);
+        ctx.setLineDash([]);
+        ctx.font = '700 8px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillText('DETACHED', 0, -def.height / 2 - 7);
+      }
       ctx.restore();
     }
 
@@ -798,8 +821,8 @@ export class VabEditor {
       }
     }
 
-    if (this.showOverlays && this.parts.length > 0) {
-      const fullParts = this.parts.map((p) => {
+    if (this.showOverlays && attached.length > 0) {
+      const fullParts = attached.map((p) => {
         const def = PARTS_CATALOG[p.type];
         const pct = (p.fuelPercent ?? 100) / 100;
         return {
@@ -837,7 +860,7 @@ export class VabEditor {
       let thrustSum = 0;
       let cotX = 0;
       let cotY = 0;
-      for (const p of this.parts) {
+      for (const p of attached) {
         const def = PARTS_CATALOG[p.type];
         if (def.isEngine && p.stage === 1) {
           const t = def.thrust * ((p.thrustLimit ?? 100) / 100);

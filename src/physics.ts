@@ -232,11 +232,18 @@ function partsAreAdjacent(
   if (!allowDecoupler && !hasFuelCrossfeed && (da.isDecoupler || db.isDecoupler)) {
     return false;
   }
+  const rotA = ((a.rotation ?? 0) % 180) !== 0;
+  const rotB = ((b.rotation ?? 0) % 180) !== 0;
+  const wA = rotA ? da.height : da.width;
+  const hA = rotA ? da.width : da.height;
+  const wB = rotB ? db.height : db.width;
+  const hB = rotB ? db.width : db.height;
+
   const tol = 5;
   const dx = Math.abs(a.x - b.x);
   const dy = Math.abs(a.y - b.y);
-  const halfW = (da.width + db.width) / 2;
-  const halfH = (da.height + db.height) / 2;
+  const halfW = (wA + wB) / 2;
+  const halfH = (hA + hB) / 2;
   const touchX = Math.abs(dx - halfW) <= tol && dy < halfH - tol + 2;
   const touchY = Math.abs(dy - halfH) <= tol && dx < halfW - tol + 2;
   return touchX || touchY;
@@ -273,8 +280,25 @@ export function getConnectedParts(
   return result;
 }
 
+/**
+ * Returns only the parts physically connected to the root Command Pod (or first part).
+ */
+export function getAttachedRocketParts(parts: PlacedPart[]): {
+  attached: PlacedPart[];
+  detached: PlacedPart[];
+} {
+  if (parts.length === 0) return { attached: [], detached: [] };
+  const root = parts.find((p) => PARTS_CATALOG[p.type].isCommand) ?? parts[0];
+  const attached = getConnectedParts(parts, root, true);
+  const attachedIds = new Set(attached.map((p) => p.id));
+  const detached = parts.filter((p) => !attachedIds.has(p.id));
+  return { attached, detached };
+}
+
 export function createVesselFromParts(rawParts: PlacedPart[], name = 'Orbital Craft'): Vessel {
-  const parts: PlacedPart[] = rawParts.map((p) => {
+  const { attached } = getAttachedRocketParts(rawParts);
+  const sourceParts = attached.length > 0 ? attached : rawParts;
+  const parts: PlacedPart[] = sourceParts.map((p) => {
     const def = PARTS_CATALOG[p.type];
     const pct = (p.fuelPercent ?? 100) / 100;
     return {
