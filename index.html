@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Orbital Rocket Sandbox — 2D VAB &amp; Orbital Physics</title>
+    <title>Orbital Rocket Sandbox — Solar System VAB &amp; Flight Sim</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -18,6 +18,7 @@
           <span class="brand-title">ORBITAL SANDBOX</span>
           <span id="mode-badge" class="badge badge-vab">VAB</span>
           <span id="soi-badge" class="badge badge-soi hidden">EARTH</span>
+          <span id="biome-badge" class="badge badge-biome hidden">Space Center</span>
         </div>
 
         <!-- VAB Live Readout -->
@@ -33,6 +34,10 @@
           <div class="stat-pill">
             <span class="stat-label">Δv</span>
             <span id="stat-dv" class="stat-val">0 m/s</span>
+          </div>
+          <div id="career-pill" class="stat-pill hidden">
+            <span class="stat-label">$</span>
+            <span id="stat-cash" class="stat-val good">25k</span>
           </div>
         </div>
 
@@ -62,17 +67,24 @@
               <button class="warp-btn" data-warp="20" type="button">20x</button>
               <button class="warp-btn" data-warp="100" type="button">100x</button>
               <button class="warp-btn" data-warp="500" type="button">500x</button>
+              <button class="warp-btn" data-warp="5000" type="button">5kx</button>
             </div>
           </div>
         </div>
 
         <div class="top-actions">
-          <button id="btn-presets" class="btn btn-secondary" type="button">Presets &amp; Saves</button>
-          <button id="btn-missions" class="btn btn-ghost" type="button">🏆 <span id="mission-count">0/7</span></button>
+          <button id="btn-presets" class="btn btn-secondary" type="button">Presets</button>
+          <button id="btn-missions" class="btn btn-ghost" type="button">🏆 <span id="mission-count">0/13</span></button>
           <button id="btn-launch" class="btn btn-primary" type="button">🚀 Launch</button>
-          <button id="btn-map" class="btn btn-secondary hidden" type="button">Map (M)</button>
-          <button id="btn-vectors" class="btn btn-ghost hidden" type="button" title="Toggle CoM/Velocity/Thrust Vectors (V)">Vec</button>
-          <button id="btn-revert" class="btn btn-secondary hidden" type="button">VAB</button>
+
+          <button id="btn-map" class="btn btn-secondary hidden" type="button">Map</button>
+          <button id="btn-nav-drawer" class="btn btn-secondary hidden" type="button">Nav</button>
+          <button id="btn-graphs" class="btn btn-ghost hidden" type="button" title="Live Telemetry Graphs">📈</button>
+          <button id="btn-vectors" class="btn btn-ghost hidden" type="button" title="Toggle CoM/Vel/Thrust Vectors (V)">Vec</button>
+          <button id="btn-flight-menu" class="btn btn-secondary hidden" type="button" title="Quick-Save, Revert & Summary">💾</button>
+          <button id="btn-sandbox" class="btn btn-ghost" type="button" title="Sandbox Cheats & Teleport">⚙</button>
+          <button id="btn-hud-toggle" class="btn btn-ghost hidden" type="button" title="Toggle Clean HUD (H)">👁</button>
+          <button id="btn-music" class="btn btn-ghost" type="button" title="Toggle Ambient Space Synth">🎵</button>
           <button id="btn-mute" class="btn btn-ghost" type="button" title="Toggle Audio">🔊</button>
         </div>
       </header>
@@ -82,13 +94,13 @@
         <!-- VAB Left Palette -->
         <aside id="vab-palette" class="panel panel-left">
           <div class="panel-header">
-            <span>PARTS CATALOG</span>
+            <span>PARTS CATALOG (35)</span>
             <button id="btn-close-palette" class="btn-mini mobile-only" type="button">✕</button>
           </div>
           <div id="palette-tabs" class="palette-tabs"></div>
           <div id="palette-list" class="palette-list"></div>
           <div class="palette-footer">
-            <span>Tap a part, then tap grid to place</span>
+            <span>Tap part → tap grid · Drag to 🗑 to delete</span>
           </div>
         </aside>
 
@@ -96,23 +108,35 @@
         <div id="canvas-wrap">
           <canvas id="main-canvas"></canvas>
 
-          <!-- VAB Top-Left Quick Tools Overlay -->
+          <!-- VAB Top-Left Quick Tools -->
           <div id="vab-tools-bar" class="floating-toolbar top-left">
-            <button id="btn-symmetry" class="tool-pill" type="button" title="Mirror Symmetry">Sym: 1x</button>
-            <button id="btn-subdrag" class="tool-pill active" type="button" title="Drag attached lower parts together">Sub-Drag</button>
-            <button id="btn-com-cot" class="tool-pill active" type="button" title="Show Center of Mass & Thrust">CoM/CoT</button>
-            <button id="btn-undo" class="tool-pill" type="button" title="Undo (Ctrl+Z)">↶</button>
-            <button id="btn-redo" class="tool-pill" type="button" title="Redo (Ctrl+Y)">↷</button>
-            <button id="btn-clear" class="tool-pill danger" type="button" title="Reset to capsule">Clear</button>
+            <button id="btn-symmetry" class="tool-pill" type="button">Sym: 1x</button>
+            <button id="btn-subdrag" class="tool-pill active" type="button">Sub-Drag</button>
+            <button id="btn-com-cot" class="tool-pill active" type="button">CoM/CoT</button>
+            <button id="btn-undo" class="tool-pill" type="button" title="Undo">↶</button>
+            <button id="btn-redo" class="tool-pill" type="button" title="Redo">↷</button>
+            <button id="btn-clear" class="tool-pill danger" type="button">Clear</button>
           </div>
 
-          <!-- VAB Selected Part Action Bar (Super handy on Phone & iPad) -->
+          <!-- VAB Pre-Flight Warning Banner -->
+          <div id="vab-warnings" class="vab-warnings hidden"></div>
+
+          <!-- VAB Part Inspector Floating Bar -->
           <div id="vab-selected-bar" class="floating-toolbar bottom-center hidden">
             <span id="sel-part-name" class="sel-label">Part</span>
-            <button id="btn-sel-stage-dn" class="tool-pill" type="button">Stg −</button>
-            <button id="btn-sel-stage-up" class="tool-pill" type="button">Stg +</button>
-            <button id="btn-sel-dup" class="tool-pill" type="button">Duplicate</button>
-            <button id="btn-sel-del" class="tool-pill danger" type="button">Delete</button>
+            <button id="btn-sel-rot" class="tool-pill" type="button" title="Rotate 90°">↻</button>
+            <label id="sel-fuel-wrap" class="insp-slider hidden">
+              <span>Fuel <b id="sel-fuel-val">100%</b></span>
+              <input id="sel-fuel-range" type="range" min="0" max="100" step="5" value="100" />
+            </label>
+            <label id="sel-thrust-wrap" class="insp-slider hidden">
+              <span>Thr <b id="sel-thrust-val">100%</b></span>
+              <input id="sel-thrust-range" type="range" min="10" max="100" step="5" value="100" />
+            </label>
+            <button id="btn-sel-stage-dn" class="tool-pill" type="button">S−</button>
+            <button id="btn-sel-stage-up" class="tool-pill" type="button">S+</button>
+            <button id="btn-sel-dup" class="tool-pill" type="button">Dup</button>
+            <button id="btn-sel-del" class="tool-pill danger" type="button">Del</button>
           </div>
 
           <!-- Mobile Drawer Toggle Pills (VAB only on phone) -->
@@ -121,19 +145,89 @@
             <button id="btn-mob-stages" class="drawer-tab" type="button">🔥 Stages</button>
           </div>
 
-          <!-- Floating Zoom & Camera Cluster (Both VAB & Flight) -->
+          <!-- Floating Zoom & Camera Cluster -->
           <div id="zoom-cluster" class="zoom-cluster">
             <button id="btn-zoom-in" class="zoom-btn" type="button" title="Zoom In (+)">+</button>
             <button id="btn-zoom-out" class="zoom-btn" type="button" title="Zoom Out (-)">−</button>
-            <button id="btn-zoom-fit" class="zoom-btn" type="button" title="Fit / Recenter">◎</button>
-            <button id="btn-cam-moon" class="zoom-btn hidden" type="button" title="Focus Luna">🌔</button>
+            <button id="btn-zoom-fit" class="zoom-btn" type="button" title="Fit / Rocket">◎</button>
+            <button id="btn-cam-system" class="zoom-btn hidden" type="button" title="Solar System View">🪐</button>
           </div>
 
-          <!-- Flight Top Alerts (Maneuver Helper, Stage Empty, Reentry Heat) -->
+          <!-- Flight Top Alerts -->
           <div id="flight-alerts" class="flight-alerts hidden">
             <div id="maneuver-pill" class="alert-pill info hidden"></div>
-            <div id="stage-empty-pill" class="alert-pill warn hidden">⚠ STAGE FUEL EMPTY — PRESS STAGE</div>
-            <div id="reentry-pill" class="alert-pill danger hidden">🔥 REENTRY HEATING <span id="reentry-pct">0%</span></div>
+            <div id="stage-empty-pill" class="alert-pill warn hidden">⚠ STAGE EMPTY — PRESS STAGE</div>
+            <div id="reentry-pill" class="alert-pill danger hidden">
+              🔥 HEAT <span id="reentry-pct">0%</span> · ABLATOR <span id="ablator-pct">100%</span>
+            </div>
+          </div>
+
+          <!-- Dismissible First-Orbit Walkthrough Checklist -->
+          <div id="tutorial-card" class="tutorial-card hidden">
+            <div class="tut-header">
+              <span>🛰 FIRST-ORBIT GUIDE</span>
+              <button id="btn-close-tut" class="btn-mini" type="button">✕</button>
+            </div>
+            <ul class="tut-steps">
+              <li id="tut-1">1. Set Throttle to 100% &amp; press STAGE</li>
+              <li id="tut-2">2. Follow green ◈ Ascent Target on Navball</li>
+              <li id="tut-3">3. Cut throttle when Apoapsis &gt; 12 km</li>
+              <li id="tut-4">4. Use Nav → Warp to Ap &amp; burn PRO until Pe &gt; 7 km</li>
+            </ul>
+          </div>
+
+          <!-- Flight Navigation & Maneuver Planner Drawer -->
+          <div id="nav-panel" class="nav-panel hidden">
+            <div class="panel-header">
+              <span>ORBITAL NAV &amp; MANEUVER</span>
+              <button id="btn-close-nav" class="btn-mini" type="button">✕</button>
+            </div>
+            <div class="nav-body">
+              <div class="nav-row">
+                <span class="nav-label">TARGET</span>
+                <select id="select-target" class="nav-select"></select>
+              </div>
+              <div class="nav-btn-row">
+                <button id="btn-warp-ap" class="tool-pill" type="button">Warp → Ap</button>
+                <button id="btn-warp-pe" class="tool-pill" type="button">Warp → Pe</button>
+                <button id="btn-warp-node" class="tool-pill" type="button">Warp → Node</button>
+              </div>
+
+              <div class="modal-section-title" style="margin-top: 8px">MANEUVER NODE</div>
+              <div class="nav-btn-row">
+                <button id="btn-node-ap" class="tool-pill" type="button">Node @ Ap</button>
+                <button id="btn-node-pe" class="tool-pill" type="button">Node @ Pe</button>
+                <button id="btn-node-clear" class="tool-pill danger" type="button">Clear</button>
+              </div>
+              <div id="node-sliders" class="node-sliders hidden">
+                <label class="node-slider-row">
+                  <span>Prograde: <b id="node-pro-val">0 m/s</b></span>
+                  <input id="node-pro-range" type="range" min="-1500" max="1500" step="5" value="0" />
+                </label>
+                <label class="node-slider-row">
+                  <span>Radial: <b id="node-rad-val">0 m/s</b></span>
+                  <input id="node-rad-range" type="range" min="-800" max="800" step="5" value="0" />
+                </label>
+                <div id="node-readout" class="node-readout">Δv 0 m/s · Burn 0s · T-0s</div>
+              </div>
+
+              <div class="modal-section-title" style="margin-top: 8px">ACTIVE VESSELS</div>
+              <div id="vessels-list" class="vessels-list"></div>
+            </div>
+          </div>
+
+          <!-- Live Flight Telemetry Graphs Deck -->
+          <div id="graphs-panel" class="graphs-panel hidden">
+            <div class="panel-header">
+              <span>LIVE TELEMETRY DECK</span>
+              <button id="btn-close-graphs" class="btn-mini" type="button">✕</button>
+            </div>
+            <div class="graphs-meta">
+              <span>G: <b id="graph-g">1.0</b></span>
+              <span>Max-Q: <b id="graph-q">0 kPa</b></span>
+              <span>Δv: <b id="graph-dv">0 m/s</b></span>
+            </div>
+            <canvas id="graphs-canvas" width="248" height="120"></canvas>
           </div>
 
           <!-- Flight Bottom-Left HUD: Navball + Smart SAS Pills -->
@@ -146,6 +240,7 @@
               <canvas id="navball-canvas" width="136" height="136"></canvas>
               <div class="nav-legend">
                 <span class="leg-pro">◯ PRO</span>
+                <span class="leg-asc">◈ ASC</span>
                 <span class="leg-ret">⊗ RET</span>
               </div>
               <div class="sas-pills" id="sas-pills">
@@ -154,17 +249,18 @@
                 <button class="sas-pill" data-sas="PROGRADE" type="button">PRO</button>
                 <button class="sas-pill" data-sas="RETROGRADE" type="button">RET</button>
                 <button class="sas-pill" data-sas="RADIAL_UP" type="button">UP</button>
+                <button class="sas-pill" data-sas="NODE" type="button">NODE</button>
               </div>
             </div>
           </div>
 
-          <!-- Flight Bottom-Center: Fuel Bars + Pitch L/R + Stage / Legs / Chutes -->
+          <!-- Flight Bottom-Center: Fuel/EC Bars + Pitch L/R + Stage & Utilities -->
           <div id="flight-hud-bottom" class="hud-overlay-bottom hidden">
             <div class="hud-card flight-pad-card">
               <div class="fuel-mini-row">
                 <div class="bar-row">
                   <div class="bar-label">
-                    <span>STAGE FUEL</span>
+                    <span>STAGE</span>
                     <span id="hud-stage-fuel">0 kg</span>
                   </div>
                   <div class="bar-track">
@@ -173,11 +269,20 @@
                 </div>
                 <div class="bar-row">
                   <div class="bar-label">
-                    <span>TOTAL FUEL</span>
+                    <span>TOTAL</span>
                     <span id="hud-total-fuel">0 kg</span>
                   </div>
                   <div class="bar-track">
                     <div id="hud-total-fuel-fill" class="bar-fill fill-emerald" style="width: 100%"></div>
+                  </div>
+                </div>
+                <div class="bar-row">
+                  <div class="bar-label">
+                    <span>PWR</span>
+                    <span id="hud-ec">100%</span>
+                  </div>
+                  <div class="bar-track">
+                    <div id="hud-ec-fill" class="bar-fill fill-amber" style="width: 100%"></div>
                   </div>
                 </div>
               </div>
@@ -189,9 +294,11 @@
               </div>
 
               <div class="utility-row">
-                <button id="btn-chutes" class="util-btn hidden" type="button">🪂 CHUTE (P)</button>
-                <button id="btn-legs" class="util-btn hidden" type="button">🦵 LEGS (G)</button>
-                <span class="desktop-keys-hint"><kbd>W/S</kbd> Thr · <kbd>A/D</kbd> Pitch · <kbd>Space</kbd> Stage · <kbd>T</kbd> SAS · <kbd>M</kbd> Map</span>
+                <button id="btn-chutes" class="util-btn hidden" type="button">🪂 CHUTE</button>
+                <button id="btn-legs" class="util-btn hidden" type="button">🦵 LEGS</button>
+                <button id="btn-brakes" class="util-btn hidden" type="button">🛑 BRAKE</button>
+                <button id="btn-science" class="util-btn hidden" type="button">🧪 SCI</button>
+                <button id="btn-dock" class="util-btn accent hidden" type="button">🔗 DOCK</button>
               </div>
             </div>
           </div>
@@ -206,6 +313,9 @@
             <div id="hud-throttle-pct" class="throt-pct">0%</div>
             <button id="btn-throt-0" class="throt-quick" type="button">CUT</button>
           </div>
+
+          <!-- Floating Restore HUD pill when HUD is hidden -->
+          <button id="btn-show-hud" class="restore-hud-btn hidden" type="button">👁 Show HUD</button>
 
           <!-- Status Banner & Mission Toast -->
           <div id="flight-banner" class="flight-banner hidden"></div>
@@ -229,21 +339,23 @@
       </main>
     </div>
 
-    <!-- Presets & Saved Blueprints Modal -->
+    <!-- Presets & Blueprints Modal -->
     <div id="modal-presets" class="modal-backdrop hidden">
       <div class="modal-card">
         <div class="modal-header">
-          <span>ROCKET PRESETS &amp; BLUEPRINTS</span>
+          <span>ROCKET FLEET (10) &amp; BLUEPRINTS</span>
           <button id="btn-close-presets" class="btn-mini" type="button">✕</button>
         </div>
         <div class="modal-body">
           <div class="modal-section-title">PRESET FLEET</div>
           <div id="preset-fleet-list" class="preset-grid"></div>
 
-          <div class="modal-section-title" style="margin-top: 14px">SAVE CURRENT ROCKET</div>
+          <div class="modal-section-title" style="margin-top: 14px">SAVE / SHARE BLUEPRINT</div>
           <div class="save-bp-row">
-            <input id="input-bp-name" class="text-input" type="text" placeholder="My Custom Rocket..." maxlength="32" />
+            <input id="input-bp-name" class="text-input" type="text" placeholder="Rocket name..." maxlength="32" />
             <button id="btn-save-bp" class="btn btn-primary" type="button">Save</button>
+            <button id="btn-export-bp" class="btn btn-secondary" type="button">Export JSON</button>
+            <button id="btn-import-bp" class="btn btn-secondary" type="button">Import</button>
           </div>
 
           <div class="modal-section-title" style="margin-top: 12px">SAVED BLUEPRINTS</div>
@@ -252,15 +364,87 @@
       </div>
     </div>
 
-    <!-- Missions / Achievements Modal -->
+    <!-- Contracts & Missions Modal -->
     <div id="modal-missions" class="modal-backdrop hidden">
       <div class="modal-card">
         <div class="modal-header">
-          <span>SPACEFLIGHT MISSIONS</span>
+          <span>CONTRACTS &amp; ACHIEVEMENTS</span>
           <button id="btn-close-missions" class="btn-mini" type="button">✕</button>
         </div>
         <div class="modal-body">
+          <div class="mode-switch-bar">
+            <button id="btn-mode-sandbox" class="tool-pill active" type="button">Free Sandbox</button>
+            <button id="btn-mode-contracts" class="tool-pill" type="button">Contracts Mode</button>
+            <span id="career-summary" class="mini-mono">$25,000 · 0 🧪 · 0 ★</span>
+          </div>
           <div id="missions-list" class="missions-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Flight Menu Modal (Quick-Save / Load, Revert, Flight Summary) -->
+    <div id="modal-flight-menu" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span>FLIGHT OPERATIONS &amp; SUMMARY</span>
+          <button id="btn-close-flight-menu" class="btn-mini" type="button">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-section-title">QUICK-SAVE &amp; REVERT</div>
+          <div class="preset-grid">
+            <button id="btn-quicksave" class="preset-item" type="button">
+              <div class="preset-item-title">💾 Quick-Save Flight</div>
+              <div class="preset-item-sub">Save mid-orbit / pre-landing snapshot</div>
+            </button>
+            <button id="btn-quickload" class="preset-item" type="button">
+              <div class="preset-item-title">⏪ Quick-Load Snapshot</div>
+              <div id="quickload-sub" class="preset-item-sub">No snapshot saved yet</div>
+            </button>
+            <button id="btn-revert-pad" class="preset-item" type="button">
+              <div class="preset-item-title">🔄 Revert to Launchpad</div>
+              <div class="preset-item-sub">Restart launch with current rocket</div>
+            </button>
+            <button id="btn-revert-vab" class="preset-item" type="button">
+              <div class="preset-item-title">🛠 Revert to VAB</div>
+              <div class="preset-item-sub">Return to Vehicle Assembly Building</div>
+            </button>
+          </div>
+
+          <div class="modal-section-title" style="margin-top: 14px">FLIGHT RECORDER SUMMARY</div>
+          <div id="flight-summary-grid" class="summary-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sandbox Settings & Orbit Teleport Modal -->
+    <div id="modal-sandbox" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span>SANDBOX SETTINGS &amp; TELEPORT</span>
+          <button id="btn-close-sandbox" class="btn-mini" type="button">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-section-title">PHYSICS TOGGLES</div>
+          <div class="toggle-list">
+            <label class="toggle-row"><input id="chk-inf-fuel" type="checkbox" /> <span>Infinite Fuel &amp; Power</span></label>
+            <label class="toggle-row"><input id="chk-unbreakable" type="checkbox" /> <span>Unbreakable Parts</span></label>
+            <label class="toggle-row"><input id="chk-no-heat" type="checkbox" /> <span>Disable Reentry Heat Damage</span></label>
+            <label class="toggle-row"><input id="chk-no-drag" type="checkbox" /> <span>Disable Atmospheric Drag</span></label>
+          </div>
+
+          <div class="modal-section-title" style="margin-top: 14px">TELEPORT ACTIVE CRAFT TO ORBIT</div>
+          <div class="teleport-grid">
+            <button class="tool-pill tp-btn" data-body="EARTH" data-alt="16000" type="button">Earth LEO</button>
+            <button class="tool-pill tp-btn" data-body="LUNA" data-alt="12000" type="button">Luna Orbit</button>
+            <button class="tool-pill tp-btn" data-body="MARS" data-alt="14000" type="button">Mars Orbit</button>
+            <button class="tool-pill tp-btn" data-body="VENUS" data-alt="22000" type="button">Venus Orbit</button>
+            <button class="tool-pill tp-btn" data-body="CERES" data-alt="8000" type="button">Ceres Orbit</button>
+            <button class="tool-pill tp-btn" data-body="JUPITER" data-alt="45000" type="button">Jupiter Orbit</button>
+            <button class="tool-pill tp-btn" data-body="EUROPA" data-alt="10000" type="button">Europa Orbit</button>
+            <button class="tool-pill tp-btn" data-body="SATURN" data-alt="45000" type="button">Saturn Orbit</button>
+            <button class="tool-pill tp-btn" data-body="TITAN" data-alt="12000" type="button">Titan Orbit</button>
+            <button class="tool-pill tp-btn" data-body="NEPTUNE" data-alt="35000" type="button">Neptune Orbit</button>
+          </div>
         </div>
       </div>
     </div>

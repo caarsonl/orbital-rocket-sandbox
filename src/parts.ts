@@ -1,13 +1,19 @@
 export type PartType =
   | 'capsule'
   | 'probe'
+  | 'science_lab'
   | 'tank_micro'
   | 'tank_sm'
   | 'tank_lg'
   | 'tank_xl'
+  | 'tank_rad'
+  | 'tank_xenon'
+  | 'battery'
   | 'engine_heavy'
   | 'engine_liq'
   | 'engine_vac'
+  | 'engine_nuke'
+  | 'engine_ion'
   | 'engine_micro'
   | 'srb'
   | 'srb_lg'
@@ -15,21 +21,25 @@ export type PartType =
   | 'decoupler'
   | 'decoupler_lg'
   | 'decoupler_rad'
+  | 'fuel_pipe'
   | 'adapter'
   | 'solar'
   | 'docking'
+  | 'fairing'
   | 'nosecone'
   | 'nosecone_sm'
   | 'fin'
+  | 'airbrake'
   | 'parachute'
   | 'heatshield'
-  | 'landing_leg';
+  | 'landing_leg'
+  | 'rover_wheel';
 
 export type PartCategory = 'command' | 'fuel' | 'propulsion' | 'structural' | 'aero';
 
 export interface AttachNode {
-  x: number; // local offset from part center (px)
-  y: number; // local offset from part center (px, +Y is up)
+  x: number;
+  y: number;
   dir: 'top' | 'bottom' | 'left' | 'right';
 }
 
@@ -38,29 +48,43 @@ export interface PartDef {
   name: string;
   shortName: string;
   category: PartCategory;
-  width: number;  // px (10 px = 1 m)
-  height: number; // px (10 px = 1 m)
+  width: number;
+  height: number;
   dryMass: number; // kg
-  fuelCapacity: number; // kg
+  fuelCapacity: number; // kg (liquid/solid)
+  xenonCapacity?: number; // kg
+  electricCapacity?: number; // EC
+  solarChargeRate?: number; // EC/s at 1 AU
+  electricDrain?: number; // EC/s when running
   thrust: number; // N
   isp: number; // s
-  gimbalMaxRad: number; // radians
+  gimbalMaxRad: number;
   reactionTorque: number; // N*m
   stageable: boolean;
   defaultStage: number;
   isEngine?: boolean;
   isSolid?: boolean;
+  isIon?: boolean;
+  isNuclear?: boolean;
   isDecoupler?: boolean;
   isRadialDecoupler?: boolean;
+  isFuelPipe?: boolean;
   isCommand?: boolean;
   isFuelTank?: boolean;
+  isXenonTank?: boolean;
   isParachute?: boolean;
   isLandingLeg?: boolean;
   isHeatshield?: boolean;
   isAeroNose?: boolean;
+  isFairing?: boolean;
   isFin?: boolean;
+  isAirbrake?: boolean;
   isRcs?: boolean;
+  isDockingPort?: boolean;
+  isRoverWheel?: boolean;
+  isScienceLab?: boolean;
   dragFactor?: number;
+  cost: number; // $ in Contracts mode
   nodes: AttachNode[];
   description: string;
 }
@@ -68,19 +92,19 @@ export interface PartDef {
 export interface PlacedPart {
   id: string;
   type: PartType;
-  /** Local X in pixels (+X right) */
   x: number;
-  /** Local Y in pixels (+Y up) */
   y: number;
-  /** 1-indexed stage number (1 = first to fire) */
   stage: number;
-  /** Current fuel in kg */
   fuel: number;
-  /** Engine ignited, decoupler fired, parachute deployed, or leg deployed */
+  xenon?: number;
+  /** 0, 90, 180, 270 degrees */
+  rotation?: number;
+  /** VAB fuel load % (0..100) */
+  fuelPercent?: number;
+  /** Engine thrust limiter % (10..100) */
+  thrustLimit?: number;
   active: boolean;
-  /** Parachute/leg deployment progress 0..1 */
   deployProgress?: number;
-  /** Whether part has been separated */
   decoupled: boolean;
 }
 
@@ -88,11 +112,11 @@ export const PX_PER_METER = 10;
 export const VAB_GRID_PX = 20;
 
 export const CATEGORY_LABELS: Record<PartCategory, string> = {
-  command: 'Command',
+  command: 'Cmd',
   fuel: 'Fuel',
   propulsion: 'Engines',
   structural: 'Struct',
-  aero: 'Aero & Land'
+  aero: 'Aero/Land'
 };
 
 export const CATEGORY_ORDER: PartCategory[] = [
@@ -104,7 +128,7 @@ export const CATEGORY_ORDER: PartCategory[] = [
 ];
 
 export const PARTS_CATALOG: Record<PartType, PartDef> = {
-  // === COMMAND ===
+  // === COMMAND & SCIENCE ===
   capsule: {
     type: 'capsule',
     name: 'Command Capsule',
@@ -114,6 +138,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     height: 40,
     dryMass: 800,
     fuelCapacity: 0,
+    electricCapacity: 250,
     thrust: 0,
     isp: 0,
     gimbalMaxRad: 0,
@@ -121,13 +146,14 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isCommand: true,
+    cost: 1200,
     nodes: [
       { x: 0, y: 20, dir: 'top' },
       { x: 0, y: -20, dir: 'bottom' },
       { x: -20, y: 0, dir: 'left' },
       { x: 20, y: 0, dir: 'right' }
     ],
-    description: 'Crewed command pod with built-in reaction wheels (16 kN·m).'
+    description: 'Crewed command pod with 16 kN·m reaction wheels & 250 EC.'
   },
   probe: {
     type: 'probe',
@@ -138,23 +164,52 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     height: 20,
     dryMass: 180,
     fuelCapacity: 0,
+    electricCapacity: 150,
+    electricDrain: 0.4,
     thrust: 0,
     isp: 0,
     gimbalMaxRad: 0,
-    reactionTorque: 5000,
+    reactionTorque: 6000,
     stageable: false,
     defaultStage: 0,
     isCommand: true,
+    cost: 800,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' },
       { x: -10, y: 0, dir: 'left' },
       { x: 10, y: 0, dir: 'right' }
     ],
-    description: 'Ultralight autonomous flight computer for probes and satellites.'
+    description: 'Autonomous probe core. Needs Solar/Battery for long voyages.'
+  },
+  science_lab: {
+    type: 'science_lab',
+    name: 'Orbital Science Lab',
+    shortName: 'Sci Lab',
+    category: 'command',
+    width: 40,
+    height: 40,
+    dryMass: 650,
+    fuelCapacity: 0,
+    electricCapacity: 300,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 4000,
+    stageable: false,
+    defaultStage: 0,
+    isScienceLab: true,
+    cost: 2400,
+    nodes: [
+      { x: 0, y: 20, dir: 'top' },
+      { x: 0, y: -20, dir: 'bottom' },
+      { x: -20, y: 0, dir: 'left' },
+      { x: 20, y: 0, dir: 'right' }
+    ],
+    description: 'Run orbital & surface experiments to earn Science & Contract bonuses.'
   },
 
-  // === FUEL ===
+  // === FUEL & POWER ===
   tank_micro: {
     type: 'tank_micro',
     name: 'Micro Fuel Tank',
@@ -171,13 +226,14 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isFuelTank: true,
+    cost: 350,
     nodes: [
       { x: 0, y: 20, dir: 'top' },
       { x: 0, y: -20, dir: 'bottom' },
       { x: -10, y: 0, dir: 'left' },
       { x: 10, y: 0, dir: 'right' }
     ],
-    description: '900 kg compact tank for probes and micro landers.'
+    description: '900 kg compact tank for probes and rovers.'
   },
   tank_sm: {
     type: 'tank_sm',
@@ -195,6 +251,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isFuelTank: true,
+    cost: 600,
     nodes: [
       { x: 0, y: 20, dir: 'top' },
       { x: 0, y: -20, dir: 'bottom' },
@@ -219,6 +276,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isFuelTank: true,
+    cost: 1200,
     nodes: [
       { x: 0, y: 40, dir: 'top' },
       { x: 0, y: -40, dir: 'bottom' },
@@ -243,6 +301,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isFuelTank: true,
+    cost: 2800,
     nodes: [
       { x: 0, y: 50, dir: 'top' },
       { x: 0, y: -50, dir: 'bottom' },
@@ -250,6 +309,82 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
       { x: 30, y: 0, dir: 'right' }
     ],
     description: '14,000 kg heavy-lift cryogenic tank (60px wide).'
+  },
+  tank_rad: {
+    type: 'tank_rad',
+    name: 'Radial Drop Tank',
+    shortName: 'Rad Tank',
+    category: 'fuel',
+    width: 20,
+    height: 60,
+    dryMass: 260,
+    fuelCapacity: 1800,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isFuelTank: true,
+    cost: 550,
+    nodes: [
+      { x: 0, y: 30, dir: 'top' },
+      { x: 0, y: -30, dir: 'bottom' },
+      { x: -10, y: 0, dir: 'left' },
+      { x: 10, y: 0, dir: 'right' }
+    ],
+    description: '1,800 kg strap-on liquid tank great for asparagus staging.'
+  },
+  tank_xenon: {
+    type: 'tank_xenon',
+    name: 'Xenon Gas Tank',
+    shortName: 'Xenon',
+    category: 'fuel',
+    width: 20,
+    height: 20,
+    dryMass: 100,
+    fuelCapacity: 0,
+    xenonCapacity: 500,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isXenonTank: true,
+    cost: 1600,
+    nodes: [
+      { x: 0, y: 10, dir: 'top' },
+      { x: 0, y: -10, dir: 'bottom' },
+      { x: -10, y: 0, dir: 'left' },
+      { x: 10, y: 0, dir: 'right' }
+    ],
+    description: '500 kg pressurized Xenon propellant for Ion Thrusters.'
+  },
+  battery: {
+    type: 'battery',
+    name: 'Battery Bank',
+    shortName: 'Battery',
+    category: 'fuel',
+    width: 40,
+    height: 20,
+    dryMass: 160,
+    fuelCapacity: 0,
+    electricCapacity: 1000,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    cost: 700,
+    nodes: [
+      { x: 0, y: 10, dir: 'top' },
+      { x: 0, y: -10, dir: 'bottom' },
+      { x: -20, y: 0, dir: 'left' },
+      { x: 20, y: 0, dir: 'right' }
+    ],
+    description: 'Stores 1,000 EC for Ion drives, probes, and night-side flight.'
   },
 
   // === PROPULSION ===
@@ -262,18 +397,19 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     height: 40,
     dryMass: 1500,
     fuelCapacity: 0,
-    thrust: 420000,
-    isp: 165,
+    thrust: 440000,
+    isp: 168,
     gimbalMaxRad: (5 * Math.PI) / 180,
     reactionTorque: 0,
     stageable: true,
     defaultStage: 1,
     isEngine: true,
+    cost: 3600,
     nodes: [
       { x: 0, y: 20, dir: 'top' },
       { x: 0, y: -20, dir: 'bottom' }
     ],
-    description: '420 kN twin-bell heavy booster engine (Isp 165s).'
+    description: '440 kN twin-bell heavy booster engine (Isp 168s).'
   },
   engine_liq: {
     type: 'engine_liq',
@@ -291,6 +427,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: true,
     defaultStage: 1,
     isEngine: true,
+    cost: 1400,
     nodes: [
       { x: 0, y: 20, dir: 'top' },
       { x: 0, y: -20, dir: 'bottom' }
@@ -307,17 +444,67 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     dryMass: 450,
     fuelCapacity: 0,
     thrust: 78000,
-    isp: 230,
+    isp: 235,
     gimbalMaxRad: (5 * Math.PI) / 180,
     reactionTorque: 0,
     stageable: true,
     defaultStage: 2,
     isEngine: true,
+    cost: 1800,
     nodes: [
       { x: 0, y: 20, dir: 'top' },
       { x: 0, y: -20, dir: 'bottom' }
     ],
-    description: '78 kN ultra-efficient orbital & lunar transfer engine (Isp 230s).'
+    description: '78 kN efficient orbital & lunar transfer engine (Isp 235s).'
+  },
+  engine_nuke: {
+    type: 'engine_nuke',
+    name: 'NERVA Nuclear Engine',
+    shortName: 'Nuclear Eng',
+    category: 'propulsion',
+    width: 40,
+    height: 60,
+    dryMass: 1200,
+    fuelCapacity: 0,
+    thrust: 90000,
+    isp: 440,
+    gimbalMaxRad: (4 * Math.PI) / 180,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 2,
+    isEngine: true,
+    isNuclear: true,
+    cost: 5200,
+    nodes: [
+      { x: 0, y: 30, dir: 'top' },
+      { x: 0, y: -30, dir: 'bottom' }
+    ],
+    description: '90 kN interplanetary thermal nuclear engine (Isp 440s!).'
+  },
+  engine_ion: {
+    type: 'engine_ion',
+    name: 'Dawn Ion Thruster',
+    shortName: 'Ion Drive',
+    category: 'propulsion',
+    width: 20,
+    height: 20,
+    dryMass: 160,
+    fuelCapacity: 0,
+    electricDrain: 14,
+    thrust: 14000,
+    isp: 1200,
+    gimbalMaxRad: (4 * Math.PI) / 180,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 2,
+    isEngine: true,
+    isIon: true,
+    cost: 3400,
+    nodes: [
+      { x: 0, y: 10, dir: 'top' },
+      { x: 0, y: -10, dir: 'bottom' }
+    ],
+    description: '14 kN ultra-efficient Xenon + Electric deep-space thruster (Isp 1,200s!).'
   },
   engine_micro: {
     type: 'engine_micro',
@@ -329,17 +516,18 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     dryMass: 120,
     fuelCapacity: 0,
     thrust: 28000,
-    isp: 210,
+    isp: 215,
     gimbalMaxRad: (8 * Math.PI) / 180,
     reactionTorque: 0,
     stageable: true,
     defaultStage: 2,
     isEngine: true,
+    cost: 700,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
     ],
-    description: '28 kN featherweight thruster for probes and tiny landers (Isp 210s).'
+    description: '28 kN featherweight thruster for probes and rovers (Isp 215s).'
   },
   srb: {
     type: 'srb',
@@ -358,6 +546,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     defaultStage: 1,
     isEngine: true,
     isSolid: true,
+    cost: 800,
     nodes: [
       { x: 0, y: 30, dir: 'top' },
       { x: -10, y: 0, dir: 'left' },
@@ -382,6 +571,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     defaultStage: 1,
     isEngine: true,
     isSolid: true,
+    cost: 1500,
     nodes: [
       { x: 0, y: 50, dir: 'top' },
       { x: -10, y: 0, dir: 'left' },
@@ -401,17 +591,18 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     thrust: 0,
     isp: 0,
     gimbalMaxRad: 0,
-    reactionTorque: 22000,
+    reactionTorque: 24000,
     stageable: false,
     defaultStage: 0,
     isRcs: true,
+    cost: 450,
     nodes: [
       { x: -10, y: 0, dir: 'left' },
       { x: 10, y: 0, dir: 'right' },
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
     ],
-    description: 'Cold-gas attitude jets adding +22 kN·m steering authority.'
+    description: 'Cold-gas attitude jets adding +24 kN·m steering authority.'
   },
 
   // === STRUCTURAL ===
@@ -431,6 +622,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: true,
     defaultStage: 2,
     isDecoupler: true,
+    cost: 350,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
@@ -453,6 +645,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: true,
     defaultStage: 2,
     isDecoupler: true,
+    cost: 600,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
@@ -476,11 +669,37 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     defaultStage: 2,
     isDecoupler: true,
     isRadialDecoupler: true,
+    cost: 300,
     nodes: [
       { x: -10, y: 0, dir: 'left' },
       { x: 10, y: 0, dir: 'right' }
     ],
-    description: 'Jettisons side SRBs or strap-on tanks laterally.'
+    description: 'Jettisons side boosters or strap-on tanks laterally.'
+  },
+  fuel_pipe: {
+    type: 'fuel_pipe',
+    name: 'Fuel Crossfeed Pipe',
+    shortName: 'Fuel Pipe',
+    category: 'structural',
+    width: 20,
+    height: 20,
+    dryMass: 40,
+    fuelCapacity: 0,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isFuelPipe: true,
+    cost: 250,
+    nodes: [
+      { x: -10, y: 0, dir: 'left' },
+      { x: 10, y: 0, dir: 'right' },
+      { x: 0, y: 10, dir: 'top' },
+      { x: 0, y: -10, dir: 'bottom' }
+    ],
+    description: 'Bridges fuel flow across decouplers for asparagus staging!'
   },
   adapter: {
     type: 'adapter',
@@ -497,6 +716,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     reactionTorque: 0,
     stageable: false,
     defaultStage: 0,
+    cost: 300,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
@@ -512,17 +732,19 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     height: 20,
     dryMass: 120,
     fuelCapacity: 0,
+    solarChargeRate: 18,
     thrust: 0,
     isp: 0,
     gimbalMaxRad: 0,
     reactionTorque: 0,
     stageable: false,
     defaultStage: 0,
+    cost: 650,
     nodes: [
       { x: -20, y: 0, dir: 'left' },
       { x: 20, y: 0, dir: 'right' }
     ],
-    description: 'Photovoltaic wings for deep-space satellites and stations.'
+    description: 'Generates +18 EC/s in sunlight to power probes & Ion engines.'
   },
   docking: {
     type: 'docking',
@@ -539,14 +761,38 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     reactionTorque: 0,
     stageable: false,
     defaultStage: 0,
+    isDockingPort: true,
+    cost: 900,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
     ],
-    description: 'Universal orbital docking ring.'
+    description: 'Dock with ISS or other spacecraft in orbit to share fuel & power.'
   },
 
   // === AERO & LANDING ===
+  fairing: {
+    type: 'fairing',
+    name: 'Payload Fairing',
+    shortName: 'Fairing',
+    category: 'aero',
+    width: 60,
+    height: 60,
+    dryMass: 240,
+    fuelCapacity: 0,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: true,
+    defaultStage: 2,
+    isAeroNose: true,
+    isFairing: true,
+    dragFactor: 0.65,
+    cost: 700,
+    nodes: [{ x: 0, y: -30, dir: 'bottom' }],
+    description: 'Streamlined 60px nose fairing (-35% drag). Stage in space to jettison.'
+  },
   nosecone: {
     type: 'nosecone',
     name: 'Aero Nosecone (M)',
@@ -564,6 +810,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     defaultStage: 0,
     isAeroNose: true,
     dragFactor: 0.72,
+    cost: 300,
     nodes: [{ x: 0, y: -20, dir: 'bottom' }],
     description: 'Streamlined nosecone that cuts atmospheric drag by 28%.'
   },
@@ -584,6 +831,7 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     defaultStage: 0,
     isAeroNose: true,
     dragFactor: 0.88,
+    cost: 150,
     nodes: [{ x: 0, y: -10, dir: 'bottom' }],
     description: 'Aerodynamic cap for SRBs and micro stacks.'
   },
@@ -603,11 +851,35 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isFin: true,
+    cost: 200,
     nodes: [
       { x: -10, y: 0, dir: 'left' },
       { x: 10, y: 0, dir: 'right' }
     ],
     description: 'Adds passive aerodynamic stabilization during ascent.'
+  },
+  airbrake: {
+    type: 'airbrake',
+    name: 'Grid Fin / Airbrake',
+    shortName: 'Airbrake',
+    category: 'aero',
+    width: 20,
+    height: 20,
+    dryMass: 90,
+    fuelCapacity: 0,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isAirbrake: true,
+    cost: 450,
+    nodes: [
+      { x: -10, y: 0, dir: 'left' },
+      { x: 10, y: 0, dir: 'right' }
+    ],
+    description: 'Deploy (B key or HUD) for Falcon-9 style booster aerobraking.'
   },
   parachute: {
     type: 'parachute',
@@ -625,11 +897,12 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: true,
     defaultStage: 3,
     isParachute: true,
+    cost: 400,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
     ],
-    description: 'Deploys below 3.5 km (Stage or P key) for safe ~6 m/s touchdown.'
+    description: 'Deploys below 3.5 km (Stage or P) for safe ~6 m/s touchdown.'
   },
   heatshield: {
     type: 'heatshield',
@@ -647,11 +920,12 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isHeatshield: true,
+    cost: 550,
     nodes: [
       { x: 0, y: 10, dir: 'top' },
       { x: 0, y: -10, dir: 'bottom' }
     ],
-    description: 'Absorbs extreme reentry plasma heat during atmospheric return.'
+    description: 'Protects against lethal reentry plasma heating on Earth, Venus & Mars.'
   },
   landing_leg: {
     type: 'landing_leg',
@@ -669,24 +943,55 @@ export const PARTS_CATALOG: Record<PartType, PartDef> = {
     stageable: false,
     defaultStage: 0,
     isLandingLeg: true,
+    cost: 400,
     nodes: [
       { x: -10, y: 0, dir: 'left' },
       { x: 10, y: 0, dir: 'right' }
     ],
-    description: 'Deploy (G key or button) for cushioned 20 m/s Earth/Moon landings.'
+    description: 'Deploy (G key or HUD) for cushioned 22 m/s planetary landings.'
+  },
+  rover_wheel: {
+    type: 'rover_wheel',
+    name: 'Motorized Rover Wheel',
+    shortName: 'Wheel',
+    category: 'aero',
+    width: 20,
+    height: 20,
+    dryMass: 85,
+    fuelCapacity: 0,
+    thrust: 0,
+    isp: 0,
+    gimbalMaxRad: 0,
+    reactionTorque: 0,
+    stageable: false,
+    defaultStage: 0,
+    isRoverWheel: true,
+    cost: 500,
+    nodes: [
+      { x: 0, y: 10, dir: 'top' },
+      { x: -10, y: 0, dir: 'left' },
+      { x: 10, y: 0, dir: 'right' }
+    ],
+    description: 'Drive across Earth, Luna, Mars, or Ceres using A/D when landed!'
   }
 };
 
 export const PART_ORDER: PartType[] = [
   'capsule',
   'probe',
+  'science_lab',
   'tank_micro',
   'tank_sm',
   'tank_lg',
   'tank_xl',
+  'tank_rad',
+  'tank_xenon',
+  'battery',
   'engine_heavy',
   'engine_liq',
   'engine_vac',
+  'engine_nuke',
+  'engine_ion',
   'engine_micro',
   'srb',
   'srb_lg',
@@ -694,15 +999,19 @@ export const PART_ORDER: PartType[] = [
   'decoupler',
   'decoupler_lg',
   'decoupler_rad',
+  'fuel_pipe',
   'adapter',
   'solar',
   'docking',
+  'fairing',
   'nosecone',
   'nosecone_sm',
   'fin',
+  'airbrake',
   'parachute',
   'heatshield',
-  'landing_leg'
+  'landing_leg',
+  'rover_wheel'
 ];
 
 let nextPartUid = 1;
@@ -714,7 +1023,8 @@ export function createPartInstance(
   type: PartType,
   x: number,
   y: number,
-  stage?: number
+  stage?: number,
+  rotation = 0
 ): PlacedPart {
   const def = PARTS_CATALOG[type];
   return {
@@ -724,6 +1034,10 @@ export function createPartInstance(
     y,
     stage: stage ?? def.defaultStage,
     fuel: def.fuelCapacity,
+    xenon: def.xenonCapacity ?? 0,
+    rotation,
+    fuelPercent: 100,
+    thrustLimit: 100,
     active: false,
     deployProgress: 0,
     decoupled: false
@@ -748,17 +1062,31 @@ export function createPresetTwoStageRocket(): PlacedPart[] {
   ];
 }
 
+export function createIssStationParts(): PlacedPart[] {
+  return [
+    createPartInstance('docking', 0, 50, 0),
+    createPartInstance('science_lab', 0, 20, 0),
+    createPartInstance('solar', -40, 20, 0),
+    createPartInstance('solar', 40, 20, 0),
+    createPartInstance('battery', 0, -10, 0),
+    createPartInstance('tank_sm', 0, -40, 0),
+    createPartInstance('solar', -40, -40, 0),
+    createPartInstance('solar', 40, -40, 0),
+    createPartInstance('docking', 0, -70, 0)
+  ];
+}
+
 export const PRESET_FLEET: PresetDef[] = [
   {
     id: 'two_stage',
     name: 'Two-Stage Orbit Rocket',
-    subtitle: 'Reliable starter orbiter (TWR 1.39 · ~2,270 m/s Δv)',
+    subtitle: 'Starter orbiter (TWR 1.41 · ~2,270 m/s Δv)',
     build: createPresetTwoStageRocket
   },
   {
     id: 'heavy_srb',
     name: 'Heavy Booster (Twin SRBs)',
-    subtitle: 'Strap-on Heavy SRBs + Vacuum upper stage (~3,100 m/s Δv)',
+    subtitle: 'Strap-on Heavy SRBs + Vacuum upper stage (~3,100 m/s)',
     build: () => [
       createPartInstance('capsule', 0, 140, 0),
       createPartInstance('tank_sm', 0, 100, 0),
@@ -778,7 +1106,7 @@ export const PRESET_FLEET: PresetDef[] = [
   {
     id: 'reusable_lander',
     name: 'Reusable Lander',
-    subtitle: 'Heatshield, recovery parachute & deployable landing legs',
+    subtitle: 'Heatshield, parachute & landing legs for Earth/Moon',
     build: () => [
       createPartInstance('parachute', 0, 150, 3),
       createPartInstance('capsule', 0, 120, 0),
@@ -797,7 +1125,7 @@ export const PRESET_FLEET: PresetDef[] = [
   {
     id: 'moon_mission',
     name: 'Moon Mission Rocket',
-    subtitle: '3-stage Titan Heavy -> Lunar Transfer -> Moon Lander (~3,900 m/s Δv)',
+    subtitle: '3-stage Titan Heavy -> Lunar Transfer -> Moon Lander (~3,950 m/s)',
     build: () => [
       createPartInstance('parachute', 0, 230, 4),
       createPartInstance('capsule', 0, 200, 0),
@@ -820,18 +1148,110 @@ export const PRESET_FLEET: PresetDef[] = [
     ]
   },
   {
-    id: 'probe_launcher',
-    name: 'Satellite Probe Launcher',
-    subtitle: 'Ultralight solar probe with high-speed orbital delivery',
+    id: 'mars_mission',
+    name: 'Mars Nuclear Mission',
+    subtitle: 'Titan + SRBs -> NERVA Nuclear Transfer -> Mars Lander (~5,600 m/s!)',
     build: () => [
-      createPartInstance('probe', 0, 120, 0),
-      createPartInstance('solar', -30, 120, 0),
-      createPartInstance('solar', 30, 120, 0),
-      createPartInstance('tank_micro', 0, 90, 0),
-      createPartInstance('engine_micro', 0, 60, 2),
+      createPartInstance('parachute', 0, 260, 4),
+      createPartInstance('capsule', 0, 230, 0),
+      createPartInstance('science_lab', 0, 190, 0),
+      createPartInstance('solar', -40, 190, 0),
+      createPartInstance('solar', 40, 190, 0),
+      createPartInstance('heatshield', 0, 160, 0),
+      createPartInstance('tank_sm', 0, 130, 0),
+      createPartInstance('landing_leg', -30, 110, 0),
+      createPartInstance('landing_leg', 30, 110, 0),
+      createPartInstance('engine_vac', 0, 90, 3),
+      createPartInstance('decoupler', 0, 60, 3),
+      createPartInstance('tank_lg', 0, 10, 0),
+      createPartInstance('engine_nuke', 0, -60, 2),
+      createPartInstance('adapter', 0, -100, 0),
+      createPartInstance('decoupler_lg', 0, -120, 2),
+      createPartInstance('tank_xl', 0, -180, 0),
+      createPartInstance('engine_heavy', 0, -250, 1),
+      createPartInstance('decoupler_rad', -40, -180, 2),
+      createPartInstance('decoupler_rad', 40, -180, 2),
+      createPartInstance('srb_lg', -60, -180, 1),
+      createPartInstance('srb_lg', 60, -180, 1),
+      createPartInstance('nosecone_sm', -60, -120, 0),
+      createPartInstance('nosecone_sm', 60, -120, 0)
+    ]
+  },
+  {
+    id: 'falcon9',
+    name: 'Falcon-9 Reusable Booster',
+    subtitle: 'Grid fins/airbrakes, landing legs & orbital upper stage',
+    build: () => [
+      createPartInstance('docking', 0, 180, 0),
+      createPartInstance('capsule', 0, 150, 0),
+      createPartInstance('tank_sm', 0, 110, 0),
+      createPartInstance('engine_vac', 0, 70, 2),
       createPartInstance('decoupler', 0, 40, 2),
-      createPartInstance('tank_sm', 0, 10, 0),
-      createPartInstance('engine_liq', 0, -30, 1),
+      createPartInstance('adapter', 0, 20, 0),
+      createPartInstance('airbrake', -40, 0, 0),
+      createPartInstance('airbrake', 40, 0, 0),
+      createPartInstance('tank_xl', 0, -40, 0),
+      createPartInstance('landing_leg', -40, -70, 0),
+      createPartInstance('landing_leg', 40, -70, 0),
+      createPartInstance('engine_heavy', 0, -110, 1)
+    ]
+  },
+  {
+    id: 'station_core',
+    name: 'Space Station Launcher',
+    subtitle: 'Docking ports, Science Lab, Solar & Battery to LEO',
+    build: () => [
+      createPartInstance('docking', 0, 200, 0),
+      createPartInstance('science_lab', 0, 170, 0),
+      createPartInstance('solar', -40, 170, 0),
+      createPartInstance('solar', 40, 170, 0),
+      createPartInstance('battery', 0, 140, 0),
+      createPartInstance('rcs', -30, 140, 0),
+      createPartInstance('rcs', 30, 140, 0),
+      createPartInstance('tank_sm', 0, 110, 0),
+      createPartInstance('engine_vac', 0, 70, 2),
+      createPartInstance('decoupler', 0, 40, 2),
+      createPartInstance('adapter', 0, 20, 0),
+      createPartInstance('tank_xl', 0, -40, 0),
+      createPartInstance('engine_heavy', 0, -110, 1),
+      createPartInstance('fin', -40, -80, 0),
+      createPartInstance('fin', 40, -80, 0)
+    ]
+  },
+  {
+    id: 'lunar_rover',
+    name: 'Lunar Rover Lander',
+    subtitle: 'Motorized surface rover (drive with A/D on Luna or Mars!)',
+    build: () => [
+      createPartInstance('probe', 0, 170, 0),
+      createPartInstance('solar', -30, 170, 0),
+      createPartInstance('solar', 30, 170, 0),
+      createPartInstance('tank_sm', 0, 140, 0),
+      createPartInstance('rover_wheel', -30, 130, 0),
+      createPartInstance('rover_wheel', 30, 130, 0),
+      createPartInstance('engine_vac', 0, 100, 2),
+      createPartInstance('decoupler', 0, 70, 2),
+      createPartInstance('adapter', 0, 50, 0),
+      createPartInstance('tank_xl', 0, -10, 0),
+      createPartInstance('engine_heavy', 0, -80, 1),
+      createPartInstance('fin', -40, -50, 0),
+      createPartInstance('fin', 40, -50, 0)
+    ]
+  },
+  {
+    id: 'probe_launcher',
+    name: 'Deep-Space Ion Probe',
+    subtitle: 'Solar + Battery + Dawn Ion Drive (Isp 1,200s!) for outer planets',
+    build: () => [
+      createPartInstance('probe', 0, 150, 0),
+      createPartInstance('solar', -30, 150, 0),
+      createPartInstance('solar', 30, 150, 0),
+      createPartInstance('battery', 0, 130, 0),
+      createPartInstance('tank_xenon', 0, 110, 0),
+      createPartInstance('engine_ion', 0, 90, 2),
+      createPartInstance('decoupler', 0, 70, 2),
+      createPartInstance('tank_lg', 0, 20, 0),
+      createPartInstance('engine_liq', 0, -40, 1),
       createPartInstance('fin', -30, -10, 0),
       createPartInstance('fin', 30, -10, 0)
     ]
@@ -839,11 +1259,13 @@ export const PRESET_FLEET: PresetDef[] = [
   {
     id: 'ssto',
     name: 'SSTO Orbiter',
-    subtitle: 'Single-Stage-to-Orbit Jumbo rocket with legs & fins',
+    subtitle: 'Single-Stage-to-Orbit Jumbo rocket with legs, airbrakes & fins',
     build: () => [
       createPartInstance('nosecone', 0, 140, 0),
       createPartInstance('capsule', 0, 100, 0),
       createPartInstance('adapter', 0, 70, 0),
+      createPartInstance('airbrake', -40, 50, 0),
+      createPartInstance('airbrake', 40, 50, 0),
       createPartInstance('tank_xl', 0, 10, 0),
       createPartInstance('fin', -40, 20, 0),
       createPartInstance('fin', 40, 20, 0),
@@ -863,10 +1285,12 @@ export interface DrawPartOptions {
   hovered?: boolean;
   ghost?: boolean;
   time?: number;
-  partX?: number; // used to mirror fins/legs/solar based on side
-  deployProgress?: number; // 0..1 for parachutes and landing legs
-  rcsInput?: number; // -1..1
-  heatRatio?: number; // 0..1 reentry glow
+  partX?: number;
+  rotation?: number;
+  deployProgress?: number;
+  rcsInput?: number;
+  heatRatio?: number;
+  airDensityRatio?: number; // 0 = vacuum (wider glowing plume!), 1 = sea level
 }
 
 function drawPlume(
@@ -874,13 +1298,28 @@ function drawPlume(
   yStart: number,
   width: number,
   length: number,
-  colorMode: 'kerolox' | 'vacuum' | 'solid'
+  colorMode: 'kerolox' | 'vacuum' | 'solid' | 'nuclear' | 'ion',
+  airDensityRatio = 1
 ): void {
+  // Realistic vacuum plume expansion!
+  const vacExpand = 1 + (1 - Math.min(1, airDensityRatio)) * 0.65;
+  const w = width * vacExpand;
   const grad = ctx.createLinearGradient(0, yStart, 0, yStart + length);
-  if (colorMode === 'vacuum') {
-    grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-    grad.addColorStop(0.25, 'rgba(125, 211, 252, 0.85)');
-    grad.addColorStop(0.65, 'rgba(139, 92, 246, 0.5)');
+
+  if (colorMode === 'ion') {
+    grad.addColorStop(0, 'rgba(224, 242, 254, 0.98)');
+    grad.addColorStop(0.3, 'rgba(56, 189, 248, 0.92)');
+    grad.addColorStop(0.75, 'rgba(59, 130, 246, 0.45)');
+    grad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+  } else if (colorMode === 'nuclear') {
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    grad.addColorStop(0.25, 'rgba(167, 243, 208, 0.85)');
+    grad.addColorStop(0.65, 'rgba(52, 211, 153, 0.5)');
+    grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+  } else if (colorMode === 'vacuum') {
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+    grad.addColorStop(0.25, 'rgba(125, 211, 252, 0.82)');
+    grad.addColorStop(0.65, 'rgba(139, 92, 246, 0.48)');
     grad.addColorStop(1, 'rgba(99, 102, 241, 0)');
   } else if (colorMode === 'solid') {
     grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
@@ -895,8 +1334,8 @@ function drawPlume(
   }
 
   ctx.beginPath();
-  ctx.moveTo(-width, yStart);
-  ctx.quadraticCurveTo(0, yStart + length * 1.15, width, yStart);
+  ctx.moveTo(-w * 0.75, yStart);
+  ctx.quadraticCurveTo(0, yStart + length * 1.15, w * 0.75, yStart);
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.fill();
@@ -906,7 +1345,7 @@ function drawPlume(
   ctx.lineTo(0, yStart + length * 0.48);
   ctx.lineTo(width * 0.42, yStart);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(224, 242, 254, 0.92)';
+  ctx.fillStyle = colorMode === 'ion' ? 'rgba(186, 230, 253, 0.95)' : 'rgba(224, 242, 254, 0.9)';
   ctx.fill();
 }
 
@@ -921,15 +1360,16 @@ export function drawPart(
   const hh = h / 2;
   const time = opts.time ?? 0;
   const side = (opts.partX ?? 0) < 0 ? -1 : 1;
+  const air = opts.airDensityRatio ?? 1;
 
   ctx.save();
+  if (opts.rotation) ctx.rotate((opts.rotation * Math.PI) / 180);
   if (opts.ghost) ctx.globalAlpha = 0.58;
 
   switch (def.type) {
     case 'capsule': {
       ctx.fillStyle = '#334155';
       ctx.fillRect(-hw, hh - 5, w, 5);
-
       const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
       grad.addColorStop(0, '#94a3b8');
       grad.addColorStop(0.35, '#e2e8f0');
@@ -969,7 +1409,6 @@ export function drawPart(
     }
 
     case 'probe': {
-      // Gold foil octagonal probe body
       const grad = ctx.createLinearGradient(-hw, -hh, hw, hh);
       grad.addColorStop(0, '#f59e0b');
       grad.addColorStop(0.5, '#fde047');
@@ -979,8 +1418,6 @@ export function drawPart(
       ctx.strokeStyle = '#451a03';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(-hw + 1, -hh + 1, w - 2, h - 2);
-
-      // Sensor eye
       ctx.beginPath();
       ctx.arc(0, 0, 4, 0, Math.PI * 2);
       ctx.fillStyle = '#0f172a';
@@ -992,29 +1429,54 @@ export function drawPart(
       break;
     }
 
+    case 'science_lab': {
+      const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      grad.addColorStop(0, '#cbd5e1');
+      grad.addColorStop(0.4, '#f8fafc');
+      grad.addColorStop(1, '#64748b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(-hw, -hh, w, h);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-hw, -hh + 4, w, 5);
+      ctx.fillRect(-hw, hh - 9, w, 5);
+      // Lab observation windows
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-12, -5, 9, 10);
+      ctx.fillRect(3, -5, 9, 10);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-10, -3, 5, 6);
+      ctx.fillRect(5, -3, 5, 6);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-hw, -hh, w, h);
+      break;
+    }
+
     case 'tank_micro':
     case 'tank_sm':
     case 'tank_lg':
-    case 'tank_xl': {
+    case 'tank_xl':
+    case 'tank_rad': {
       const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
       if (def.type === 'tank_xl') {
-        // NASA SLS / Shuttle orange cryo tank look
         grad.addColorStop(0, '#c2410c');
         grad.addColorStop(0.35, '#fb923c');
         grad.addColorStop(0.7, '#ea580c');
         grad.addColorStop(1, '#9a3412');
+      } else if (def.type === 'tank_rad') {
+        grad.addColorStop(0, '#475569');
+        grad.addColorStop(0.4, '#e2e8f0');
+        grad.addColorStop(1, '#334155');
       } else {
         grad.addColorStop(0, '#94a3b8');
         grad.addColorStop(0.3, '#f1f5f9');
         grad.addColorStop(0.7, '#cbd5e1');
         grad.addColorStop(1, '#64748b');
       }
-
       ctx.fillStyle = grad;
       ctx.fillRect(-hw, -hh, w, h);
 
-      // Accent bands
-      ctx.fillStyle = def.type === 'tank_xl' ? '#f8fafc' : '#ea580c';
+      ctx.fillStyle = def.type === 'tank_xl' ? '#f8fafc' : def.type === 'tank_rad' ? '#0ea5e9' : '#ea580c';
       ctx.fillRect(-hw, -hh + 5, w, 5);
       if (def.type === 'tank_lg' || def.type === 'tank_xl') {
         ctx.fillRect(-hw, hh - 10, w, 5);
@@ -1025,30 +1487,45 @@ export function drawPart(
         ctx.lineTo(hw, 0);
         ctx.stroke();
       }
-
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-hw * 0.45, -hh);
-      ctx.lineTo(-hw * 0.45, hh);
-      ctx.moveTo(hw * 0.45, -hh);
-      ctx.lineTo(hw * 0.45, hh);
-      ctx.stroke();
-
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 1.4;
       ctx.strokeRect(-hw, -hh, w, h);
 
       if (opts.fuelRatio !== undefined) {
         const barH = (h - 8) * Math.max(0, Math.min(1, opts.fuelRatio));
-        ctx.fillStyle = def.type === 'tank_xl' ? 'rgba(255, 255, 255, 0.38)' : 'rgba(56, 189, 248, 0.38)';
+        ctx.fillStyle = def.type === 'tank_xl' ? 'rgba(255, 255, 255, 0.38)' : 'rgba(56, 189, 248, 0.4)';
         ctx.fillRect(-3, hh - 4 - barH, 6, barH);
       }
       break;
     }
 
+    case 'tank_xenon': {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-hw + 1, -hh + 1, w - 2, h - 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-hw + 1, -hh + 1, w - 2, h - 2);
+      break;
+    }
+
+    case 'battery': {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-hw, -hh, w, h);
+      ctx.fillStyle = '#22c55e';
+      for (let bx = -13; bx <= 9; bx += 7) {
+        ctx.fillRect(bx, -5, 4, 10);
+      }
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-hw, -hh, w, h);
+      break;
+    }
+
     case 'engine_heavy': {
-      // Wide mounting frame
       ctx.fillStyle = '#334155';
       ctx.fillRect(-hw + 2, -hh, w - 4, 10);
       ctx.strokeStyle = '#0f172a';
@@ -1059,13 +1536,11 @@ export function drawPart(
         ctx.save();
         ctx.translate(nx, -hh + 10);
         if (opts.gimbalAngle) ctx.rotate(opts.gimbalAngle);
-
         if (opts.isFiring && (opts.throttle ?? 0) > 0.02) {
           const t = opts.throttle ?? 1;
           const flicker = 0.88 + 0.24 * Math.sin(time * 70 + nx);
-          drawPlume(ctx, 27, 9 + 6 * t, (44 + 74 * t) * flicker, 'kerolox');
+          drawPlume(ctx, 27, 9 + 6 * t, (44 + 74 * t) * flicker, 'kerolox', air);
         }
-
         const bellGrad = ctx.createLinearGradient(-12, 0, 12, 0);
         bellGrad.addColorStop(0, '#1e293b');
         bellGrad.addColorStop(0.4, '#94a3b8');
@@ -1089,12 +1564,26 @@ export function drawPart(
 
     case 'engine_liq':
     case 'engine_vac':
+    case 'engine_nuke':
+    case 'engine_ion':
     case 'engine_micro': {
       const isVac = def.type === 'engine_vac';
+      const isNuke = def.type === 'engine_nuke';
+      const isIon = def.type === 'engine_ion';
       const isMicro = def.type === 'engine_micro';
-      const collarH = isMicro ? 5 : 8;
-      ctx.fillStyle = isVac ? '#1e293b' : '#475569';
+      const collarH = isMicro || isIon ? 6 : isNuke ? 22 : 8;
+
+      ctx.fillStyle = isNuke ? '#eab308' : isIon ? '#1e3a8a' : isVac ? '#1e293b' : '#475569';
       ctx.fillRect(-hw * 0.85, -hh, w * 0.85, collarH);
+      if (isNuke) {
+        // Nuclear reactor housing stripes
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-hw * 0.85, -hh + 6, w * 0.85, 5);
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath();
+        ctx.arc(0, -hh + 15, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.1;
       ctx.strokeRect(-hw * 0.85, -hh, w * 0.85, collarH);
@@ -1104,25 +1593,28 @@ export function drawPart(
       if (opts.gimbalAngle) ctx.rotate(opts.gimbalAngle);
 
       const bellH = h - collarH - 2;
-      const topW = isMicro ? 4 : isVac ? 6 : 8;
-      const botW = isMicro ? 8 : isVac ? 18 : 15;
+      const topW = isMicro || isIon ? 4 : isVac ? 6 : 8;
+      const botW = isMicro || isIon ? 8 : isVac ? 18 : 15;
 
       if (opts.isFiring && (opts.throttle ?? 0) > 0.02) {
         const t = opts.throttle ?? 1;
-        const flicker = 0.88 + 0.22 * Math.sin(time * 65 + Math.cos(time * 31));
-        const baseLen = isMicro ? 20 : isVac ? 38 : 34;
-        const maxAdd = isMicro ? 28 : isVac ? 48 : 56;
-        drawPlume(
-          ctx,
-          bellH,
-          (isMicro ? 5 : 9) + (isMicro ? 3 : 7) * t,
-          (baseLen + maxAdd * t) * flicker,
-          isVac ? 'vacuum' : 'kerolox'
-        );
+        const flicker = 0.9 + 0.2 * Math.sin(time * 68);
+        const mode = isIon ? 'ion' : isNuke ? 'nuclear' : isVac ? 'vacuum' : 'kerolox';
+        const baseLen = isIon ? 34 : isMicro ? 20 : isNuke ? 46 : 34;
+        const maxAdd = isIon ? 26 : isMicro ? 28 : 54;
+        drawPlume(ctx, bellH, (isMicro || isIon ? 5 : 9) + 6 * t, (baseLen + maxAdd * t) * flicker, mode, air);
       }
 
       const bellGrad = ctx.createLinearGradient(-botW, 0, botW, 0);
-      if (isVac) {
+      if (isIon) {
+        bellGrad.addColorStop(0, '#0284c7');
+        bellGrad.addColorStop(0.5, '#7dd3fc');
+        bellGrad.addColorStop(1, '#0369a1');
+      } else if (isNuke) {
+        bellGrad.addColorStop(0, '#065f46');
+        bellGrad.addColorStop(0.45, '#94a3b8');
+        bellGrad.addColorStop(1, '#064e3b');
+      } else if (isVac) {
         bellGrad.addColorStop(0, '#312e81');
         bellGrad.addColorStop(0.4, '#94a3b8');
         bellGrad.addColorStop(1, '#1e1b4b');
@@ -1144,18 +1636,6 @@ export function drawPart(
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.3;
       ctx.stroke();
-
-      if (!isMicro) {
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
-        ctx.lineWidth = 1;
-        for (const ry of [bellH * 0.35, bellH * 0.65, bellH * 0.85]) {
-          ctx.beginPath();
-          ctx.moveTo(-botW * 0.72, ry);
-          ctx.lineTo(botW * 0.72, ry);
-          ctx.stroke();
-        }
-      }
-
       ctx.restore();
       break;
     }
@@ -1180,15 +1660,11 @@ export function drawPart(
       grad.addColorStop(1, '#64748b');
       ctx.fillStyle = grad;
       ctx.fillRect(-hw, -hh + noseH, w, h - noseH - 8);
-
       ctx.fillStyle = def.type === 'srb_lg' ? '#b91c1c' : '#dc2626';
       ctx.fillRect(-hw, -hh + noseH + 2, w, 5);
-      if (def.type === 'srb_lg') {
-        ctx.fillRect(-hw, 0, w, 4);
-      }
+      if (def.type === 'srb_lg') ctx.fillRect(-hw, 0, w, 4);
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(-hw, hh - 14, w, 4);
-
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(-hw, -hh + noseH, w, h - noseH - 8);
@@ -1196,7 +1672,7 @@ export function drawPart(
       if (opts.isFiring) {
         const flicker = 0.88 + 0.24 * Math.sin(time * 78);
         const len = (def.type === 'srb_lg' ? 92 : 68) * flicker;
-        drawPlume(ctx, hh, def.type === 'srb_lg' ? 11 : 9, len, 'solid');
+        drawPlume(ctx, hh, def.type === 'srb_lg' ? 11 : 9, len, 'solid', air);
       }
 
       ctx.beginPath();
@@ -1218,14 +1694,11 @@ export function drawPart(
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(-6, -6, 12, 12);
-
-      // 4 mini nozzles
       ctx.fillStyle = '#334155';
       ctx.fillRect(-2, -10, 4, 4);
       ctx.fillRect(-2, 6, 4, 4);
       ctx.fillRect(side > 0 ? 6 : -10, -2, 4, 4);
 
-      // Visual cold-gas puff when steering
       if (opts.rcsInput && Math.abs(opts.rcsInput) > 0.1) {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
         const dir = opts.rcsInput * side > 0 ? -1 : 1;
@@ -1272,6 +1745,20 @@ export function drawPart(
       break;
     }
 
+    case 'fuel_pipe': {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-hw, 0);
+      ctx.lineTo(hw, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
     case 'adapter': {
       const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
       grad.addColorStop(0, '#94a3b8');
@@ -1315,11 +1802,37 @@ export function drawPart(
     case 'docking': {
       ctx.fillStyle = '#cbd5e1';
       ctx.fillRect(-hw + 4, -hh + 4, w - 8, h - 4);
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(-hw + 8, -hh, w - 16, 6);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-hw + 8, -hh, w - 16, 5);
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.3;
       ctx.strokeRect(-hw + 4, -hh + 4, w - 8, h - 4);
+      break;
+    }
+
+    case 'fairing': {
+      const grad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      grad.addColorStop(0, '#cbd5e1');
+      grad.addColorStop(0.4, '#ffffff');
+      grad.addColorStop(1, '#94a3b8');
+      ctx.beginPath();
+      ctx.moveTo(-hw, hh);
+      ctx.lineTo(-hw, -hh * 0.1);
+      ctx.quadraticCurveTo(-hw * 0.7, -hh * 0.8, 0, -hh);
+      ctx.quadraticCurveTo(hw * 0.7, -hh * 0.8, hw, -hh * 0.1);
+      ctx.lineTo(hw, hh);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      // Center seam
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(0, -hh);
+      ctx.lineTo(0, hh);
+      ctx.stroke();
       break;
     }
 
@@ -1359,8 +1872,6 @@ export function drawPart(
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.3;
       ctx.stroke();
-
-      // Accent edge
       ctx.strokeStyle = '#ea580c';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1375,9 +1886,22 @@ export function drawPart(
       break;
     }
 
+    case 'airbrake': {
+      const deploy = opts.deployProgress ?? 0;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-4, -8, 8, 16);
+      // Grid fin flips out perpendicular when deployed!
+      const finW = 6 + 22 * deploy;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(side > 0 ? 4 : -4 - finW, -5, finW, 10);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(side > 0 ? 4 : -4 - finW, -5, finW, 10);
+      break;
+    }
+
     case 'parachute': {
       const deploy = opts.deployProgress ?? 0;
-      // Deployed canopy above part
       if (deploy > 0.05) {
         const canopyW = 22 + 54 * deploy;
         const cordLen = 18 + 62 * deploy;
@@ -1391,8 +1915,6 @@ export function drawPart(
         ctx.moveTo(4, -hh);
         ctx.lineTo(canopyW, -hh - cordLen);
         ctx.stroke();
-
-        // Striped orange/white dome
         ctx.beginPath();
         ctx.arc(0, -hh - cordLen, canopyW, Math.PI, 0);
         ctx.closePath();
@@ -1409,8 +1931,6 @@ export function drawPart(
         ctx.arc(0, -hh - cordLen, canopyW, Math.PI, 0);
         ctx.stroke();
       }
-
-      // Parachute canister
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.moveTo(-hw * 0.75, hh);
@@ -1439,7 +1959,6 @@ export function drawPart(
       ctx.strokeStyle = '#292524';
       ctx.lineWidth = 1.4;
       ctx.stroke();
-
       if ((opts.heatRatio ?? 0) > 0.15) {
         ctx.strokeStyle = `rgba(251, 146, 60, ${Math.min(1, opts.heatRatio!)})`;
         ctx.lineWidth = 4;
@@ -1453,14 +1972,11 @@ export function drawPart(
 
     case 'landing_leg': {
       const deploy = opts.deployProgress ?? 0;
-      // Housing pod
       ctx.fillStyle = '#64748b';
       ctx.fillRect(-6, -hh + 4, 12, h - 8);
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(-6, -hh + 4, 12, h - 8);
-
-      // Deploying telescopic strut
       const outX = side * (6 + 24 * deploy);
       const outY = hh - 4 + 26 * deploy;
       ctx.strokeStyle = '#e2e8f0';
@@ -1469,14 +1985,35 @@ export function drawPart(
       ctx.moveTo(0, 0);
       ctx.lineTo(outX, outY);
       ctx.stroke();
-
-      // Footpad
       ctx.strokeStyle = '#f59e0b';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(outX - 6, outY);
       ctx.lineTo(outX + 6, outY);
       ctx.stroke();
+      break;
+    }
+
+    case 'rover_wheel': {
+      // Strut
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -hh);
+      ctx.lineTo(0, 2);
+      ctx.stroke();
+      // Tire
+      ctx.beginPath();
+      ctx.arc(0, 3, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 3, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fill();
       break;
     }
   }

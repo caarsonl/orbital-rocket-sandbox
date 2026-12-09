@@ -1,3 +1,4 @@
+import { G0 } from './celestial';
 import {
   PARTS_CATALOG,
   PART_ORDER,
@@ -10,7 +11,7 @@ import {
   createPresetTwoStageRocket,
   drawPart
 } from './parts';
-import { G0, computeMassProperties, getConnectedParts } from './physics';
+import { computeMassProperties, getConnectedParts } from './physics';
 
 export interface StageStat {
   stage: number;
@@ -21,11 +22,13 @@ export interface StageStat {
 
 export interface VabStats {
   totalMassKg: number;
+  totalCost: number;
   stage1Twr: number;
   totalDeltaV: number;
   hasCommand: boolean;
   partCount: number;
   stages: Record<number, StageStat>;
+  warnings: string[];
 }
 
 export interface SavedBlueprint {
@@ -34,7 +37,7 @@ export interface SavedBlueprint {
   parts: PlacedPart[];
 }
 
-const BLUEPRINT_STORAGE_KEY = 'orbital_sandbox_blueprints_v2';
+const BLUEPRINT_STORAGE_KEY = 'orbital_sandbox_blueprints_v3';
 
 export class VabEditor {
   public parts: PlacedPart[] = [];
@@ -42,15 +45,15 @@ export class VabEditor {
   public hoveredPartId: string | null = null;
   public activeDragType: PartType | null = null;
 
-  // VAB View Transform
   public zoom = 1.0;
-  public panX = 0; // in VAB px
-  public panY = 0; // in VAB px
+  public panX = 0;
+  public panY = 0;
 
-  // VAB Tools
   public symmetry: 1 | 2 = 1;
   public subAssemblyDrag = true;
   public showOverlays = true;
+  public isDraggingPart = false;
+  public isOverTrash = false;
 
   private draggingGroupIds: string[] = [];
   private draggingBasePositions = new Map<string, { x: number; y: number }>();
@@ -64,10 +67,8 @@ export class VabEditor {
   private panStartScreenX = 0;
   private panStartScreenY = 0;
 
-  // Undo / Redo
   private undoStack: PlacedPart[][] = [];
   private redoStack: PlacedPart[][] = [];
-
   private onChange: () => void;
 
   constructor(onChange: () => void) {
@@ -120,10 +121,6 @@ export class VabEditor {
     this.onChange();
   }
 
-  public loadPresetTwoStage(): void {
-    this.loadPreset('two_stage');
-  }
-
   public clear(): void {
     this.pushUndo();
     this.parts = [createPartInstance('capsule', 0, 100, 0)];
@@ -152,20 +149,21 @@ export class VabEditor {
     }
     const rocketW = Math.max(120, maxX - minX + 100);
     const rocketH = Math.max(180, maxY - minY + 120);
-    const fitZ = Math.min((canvasW * 0.8) / rocketW, (canvasH * 0.8) / rocketH, 1.35);
-    this.zoom = Math.max(0.45, Math.min(2.2, fitZ));
+    const fitZ = Math.min((canvasW * 0.78) / rocketW, (canvasH * 0.78) / rocketH, 1.35);
+    this.zoom = Math.max(0.35, Math.min(2.2, fitZ));
     this.panX = (minX + maxX) / 2;
     this.panY = (minY + maxY) / 2;
   }
 
   public zoomBy(factor: number): void {
-    this.zoom = Math.max(0.4, Math.min(2.6, this.zoom * factor));
+    this.zoom = Math.max(0.35, Math.min(2.6, this.zoom * factor));
   }
 
   public startPaletteDrag(type: PartType): void {
     this.activeDragType = type;
     this.dragAnchorId = null;
     this.draggingGroupIds = [];
+    this.isDraggingPart = false;
   }
 
   public cancelDrag(): void {
@@ -173,6 +171,8 @@ export class VabEditor {
     this.dragAnchorId = null;
     this.draggingGroupIds = [];
     this.isPanningBg = false;
+    this.isDraggingPart = false;
+    this.isOverTrash = false;
   }
 
   public screenToVab(
@@ -272,6 +272,10 @@ export class VabEditor {
     this.onChange();
   }
 
+  private checkTrashZone(sx: number, sy: number, canvasW: number, canvasH: number): boolean {
+    return sx > canvasW - 76 && sy > canvasH - 76;
+  }
+
   public onPointerDown(
     sx: number,
     sy: number,
@@ -302,16 +306,15 @@ export class VabEditor {
       this.pushUndo();
       this.selectedPartId = hit.id;
       this.dragAnchorId = hit.id;
+      this.isDraggingPart = true;
       this.dragOffsetX = hit.x - vx;
       this.dragOffsetY = hit.y - vy;
       this.ghostX = hit.x;
       this.ghostY = hit.y;
 
-      // Sub-assembly selection: move hit + connected parts below it (unless hit is the top command root)
       if (this.subAssemblyDrag && !PARTS_CATALOG[hit.type].isCommand) {
         const connected = getConnectedParts(this.parts, hit, true);
         const sub = connected.filter((c) => c.id === hit.id || c.y < hit.y - 2);
-        // Only treat as sub-assembly if it doesn't drag the command pod along
         const hasCmd = sub.some((c) => PARTS_CATALOG[c.type].isCommand);
         const group = hasCmd ? [hit] : sub;
         this.draggingGroupIds = group.map((g) => g.id);
@@ -361,6 +364,7 @@ export class VabEditor {
     }
 
     if (this.dragAnchorId) {
+      this.isOverTrash = this.checkTrashZone(sx, sy, canvasW, canvasH);
       const anchor = this.parts.find((p) => p.id === this.dragAnchorId);
       const anchorBase = this.draggingBasePositions.get(this.dragAnchorId);
       if (anchor && anchorBase) {
@@ -408,9 +412,20 @@ export class VabEditor {
     }
 
     if (this.dragAnchorId) {
+      const droppedInTrash = this.checkTrashZone(sx, sy, canvasW, canvasH);
+      const dropIds = new Set(this.draggingGroupIds);
       this.dragAnchorId = null;
       this.draggingGroupIds = [];
       this.draggingBasePositions.clear();
+      this.isDraggingPart = false;
+      this.isOverTrash = false;
+
+      if (droppedInTrash) {
+        this.parts = this.parts.filter((p) => !dropIds.has(p.id));
+        if (this.selectedPartId && dropIds.has(this.selectedPartId)) {
+          this.selectedPartId = null;
+        }
+      }
       this.onChange();
     }
   }
@@ -454,16 +469,44 @@ export class VabEditor {
     if (this.selectedPartId) this.deletePart(this.selectedPartId);
   }
 
+  public rotateSelected(): void {
+    const sel = this.getSelectedPart();
+    if (!sel) return;
+    this.pushUndo();
+    sel.rotation = ((sel.rotation ?? 0) + 90) % 360;
+    this.onChange();
+  }
+
+  public setSelectedFuelPercent(pct: number): void {
+    const sel = this.getSelectedPart();
+    if (!sel) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    sel.fuelPercent = clamped;
+    const def = PARTS_CATALOG[sel.type];
+    sel.fuel = (def.fuelCapacity * clamped) / 100;
+    sel.xenon = ((def.xenonCapacity ?? 0) * clamped) / 100;
+    this.onChange();
+  }
+
+  public setSelectedThrustLimit(pct: number): void {
+    const sel = this.getSelectedPart();
+    if (!sel) return;
+    sel.thrustLimit = Math.max(10, Math.min(100, Math.round(pct)));
+    this.onChange();
+  }
+
   public duplicateSelected(): void {
     const sel = this.getSelectedPart();
     if (!sel) return;
     this.pushUndo();
     const def = PARTS_CATALOG[sel.type];
-    const copy = createPartInstance(sel.type, sel.x, sel.y - def.height, sel.stage);
+    const copy = createPartInstance(sel.type, sel.x, sel.y - def.height, sel.stage, sel.rotation ?? 0);
+    copy.fuelPercent = sel.fuelPercent ?? 100;
+    copy.thrustLimit = sel.thrustLimit ?? 100;
     this.parts.push(copy);
     this.selectedPartId = copy.id;
     if (this.symmetry === 2 && Math.abs(copy.x) >= 10) {
-      const twin = createPartInstance(sel.type, -copy.x, copy.y, sel.stage);
+      const twin = createPartInstance(sel.type, -copy.x, copy.y, sel.stage, sel.rotation ?? 0);
       this.parts.push(twin);
     }
     this.onChange();
@@ -473,24 +516,37 @@ export class VabEditor {
     const p = this.parts.find((pt) => pt.id === partId);
     if (!p) return;
     this.pushUndo();
-    const clamped = Math.max(1, Math.min(9, stage));
-    p.stage = clamped;
+    p.stage = Math.max(1, Math.min(9, stage));
     this.onChange();
   }
 
   public computeStats(): VabStats {
     let totalMassKg = 0;
+    let totalCost = 0;
     let hasCommand = false;
+    let hasIon = false;
+    let hasXenon = false;
+    let hasStage1Engine = false;
+    let hasStage1Decoupler = false;
 
     for (const p of this.parts) {
       const def = PARTS_CATALOG[p.type];
-      totalMassKg += def.dryMass + def.fuelCapacity;
+      const pct = (p.fuelPercent ?? 100) / 100;
+      totalMassKg += def.dryMass + (def.fuelCapacity + (def.xenonCapacity ?? 0)) * pct;
+      totalCost += def.cost;
       if (def.isCommand) hasCommand = true;
+      if (def.isIon) hasIon = true;
+      if (def.isXenonTank) hasXenon = true;
+      if (def.isEngine && p.stage === 1) hasStage1Engine = true;
+      if (def.isDecoupler && p.stage === 1) hasStage1Decoupler = true;
     }
 
     let stage1Thrust = 0;
     for (const p of this.parts) {
-      if (p.stage === 1) stage1Thrust += PARTS_CATALOG[p.type].thrust;
+      if (p.stage === 1) {
+        const lim = (p.thrustLimit ?? 100) / 100;
+        stage1Thrust += PARTS_CATALOG[p.type].thrust * lim;
+      }
     }
     const stage1Twr = totalMassKg > 0 ? stage1Thrust / (totalMassKg * G0) : 0;
 
@@ -498,10 +554,15 @@ export class VabEditor {
     let totalDeltaV = 0;
     const stages: Record<number, StageStat> = {};
 
-    let simParts = this.parts.map((p) => ({
-      ...p,
-      fuel: PARTS_CATALOG[p.type].fuelCapacity
-    }));
+    let simParts: PlacedPart[] = this.parts.map((p) => {
+      const def = PARTS_CATALOG[p.type];
+      const pct = (p.fuelPercent ?? 100) / 100;
+      return {
+        ...p,
+        fuel: def.fuelCapacity * pct,
+        xenon: (def.xenonCapacity ?? 0) * pct
+      };
+    });
 
     for (let st = 1; st <= maxStage; st++) {
       const decouplers = simParts.filter(
@@ -521,38 +582,52 @@ export class VabEditor {
 
       let stageThrust = 0;
       let weightedInvIsp = 0;
-      let stageFuel = 0;
+      let stageProp = 0;
       const countedTanks = new Set<string>();
 
       for (const eng of engines) {
         const def = PARTS_CATALOG[eng.type];
-        stageThrust += def.thrust;
-        weightedInvIsp += def.thrust / def.isp;
+        const lim = (eng.thrustLimit ?? 100) / 100;
+        const t = def.thrust * lim;
+        stageThrust += t;
+        weightedInvIsp += t / def.isp;
 
         if (def.isSolid) {
           if (!countedTanks.has(eng.id)) {
             countedTanks.add(eng.id);
-            stageFuel += eng.fuel;
+            stageProp += eng.fuel;
             eng.fuel = 0;
+          }
+        } else if (def.isIon) {
+          const connected = getConnectedParts(simParts, eng, false);
+          for (const c of connected) {
+            if (PARTS_CATALOG[c.type].isXenonTank && !countedTanks.has(c.id)) {
+              countedTanks.add(c.id);
+              stageProp += c.xenon ?? 0;
+              c.xenon = 0;
+            }
           }
         } else {
           const connected = getConnectedParts(simParts, eng, false);
           for (const c of connected) {
             if (PARTS_CATALOG[c.type].isFuelTank && !countedTanks.has(c.id)) {
               countedTanks.add(c.id);
-              stageFuel += c.fuel;
+              stageProp += c.fuel;
               c.fuel = 0;
             }
           }
         }
       }
 
-      if (stageThrust > 0 && stageFuel > 0) {
+      if (stageThrust > 0 && stageProp > 0) {
         const effIsp = stageThrust / weightedInvIsp;
-        const mEnd = simParts.reduce((s, p) => s + PARTS_CATALOG[p.type].dryMass + p.fuel, 0);
-        const mStart = mEnd + stageFuel;
+        const mEnd = simParts.reduce(
+          (s, p) => s + PARTS_CATALOG[p.type].dryMass + p.fuel + (p.xenon ?? 0),
+          0
+        );
+        const mStart = mEnd + stageProp;
         const mdot = stageThrust / (effIsp * G0);
-        const burnTime = mdot > 0 ? stageFuel / mdot : 0;
+        const burnTime = mdot > 0 ? stageProp / mdot : 0;
         const twr = mStart > 0 ? stageThrust / (mStart * G0) : 0;
         const dv = mEnd > 0 && mStart > mEnd ? effIsp * G0 * Math.log(mStart / mEnd) : 0;
         totalDeltaV += dv;
@@ -560,13 +635,23 @@ export class VabEditor {
       }
     }
 
+    // Smart Liftoff Pre-Flight Warnings
+    const warnings: string[] = [];
+    if (!hasCommand) warnings.push('Add a Command Capsule or Probe Core');
+    if (!hasStage1Engine) warnings.push('Assign at least one Engine to Stage 1');
+    else if (stage1Twr < 1.05) warnings.push(`Low Liftoff TWR (${stage1Twr.toFixed(2)} < 1.05)`);
+    if (hasStage1Decoupler) warnings.push('Decoupler is in Stage 1 — will detach on pad!');
+    if (hasIon && !hasXenon) warnings.push('Ion Drive needs a Xenon Gas Tank');
+
     return {
       totalMassKg,
+      totalCost,
       stage1Twr,
       totalDeltaV,
       hasCommand,
       partCount: this.parts.length,
-      stages
+      stages,
+      warnings
     };
   }
 
@@ -591,7 +676,7 @@ export class VabEditor {
       parts: this.cloneParts(this.parts)
     });
     try {
-      localStorage.setItem(BLUEPRINT_STORAGE_KEY, JSON.stringify(all.slice(0, 20)));
+      localStorage.setItem(BLUEPRINT_STORAGE_KEY, JSON.stringify(all.slice(0, 24)));
     } catch {}
   }
 
@@ -610,6 +695,26 @@ export class VabEditor {
     try {
       localStorage.setItem(BLUEPRINT_STORAGE_KEY, JSON.stringify(all));
     } catch {}
+  }
+
+  public exportBlueprintJson(): string {
+    return JSON.stringify(this.parts);
+  }
+
+  public importBlueprintJson(raw: string): boolean {
+    try {
+      const parsed = JSON.parse(raw) as PlacedPart[];
+      if (!Array.isArray(parsed) || parsed.length === 0) return false;
+      const valid = parsed.every((p) => p && typeof p.type === 'string' && p.type in PARTS_CATALOG);
+      if (!valid) return false;
+      this.pushUndo();
+      this.parts = this.cloneParts(parsed);
+      this.selectedPartId = null;
+      this.onChange();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -639,11 +744,8 @@ export class VabEditor {
       ctx.stroke();
     }
 
-    // Symmetry Guide Line
     ctx.strokeStyle =
-      this.symmetry === 2
-        ? 'rgba(56, 189, 248, 0.55)'
-        : 'rgba(56, 189, 248, 0.25)';
+      this.symmetry === 2 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(56, 189, 248, 0.25)';
     ctx.lineWidth = this.symmetry === 2 ? 2 : 1.5;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
@@ -652,8 +754,7 @@ export class VabEditor {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Floor reference line
-    const floor = this.vabToScreen(0, -240, width, height);
+    const floor = this.vabToScreen(0, -280, width, height);
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.24)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -661,7 +762,6 @@ export class VabEditor {
     ctx.lineTo(origin.sx + 200 * this.zoom, floor.sy);
     ctx.stroke();
 
-    // Draw placed parts
     for (const p of this.parts) {
       const def = PARTS_CATALOG[p.type];
       const sp = this.vabToScreen(p.x, p.y, width, height);
@@ -671,13 +771,13 @@ export class VabEditor {
       drawPart(ctx, def, {
         selected: p.id === this.selectedPartId,
         hovered: p.id === this.hoveredPartId,
-        fuelRatio: def.fuelCapacity > 0 ? 1 : undefined,
-        partX: p.x
+        fuelRatio: def.fuelCapacity > 0 ? (p.fuelPercent ?? 100) / 100 : undefined,
+        partX: p.x,
+        rotation: p.rotation ?? 0
       });
       ctx.restore();
     }
 
-    // Draw ghost preview (with mirror ghost if 2x symmetry)
     if (this.activeDragType && this.isPointerOverCanvas) {
       const def = PARTS_CATALOG[this.activeDragType];
       const positions =
@@ -698,16 +798,19 @@ export class VabEditor {
       }
     }
 
-    // Center of Mass & Center of Thrust Overlays
     if (this.showOverlays && this.parts.length > 0) {
-      const fullParts = this.parts.map((p) => ({
-        ...p,
-        fuel: PARTS_CATALOG[p.type].fuelCapacity
-      }));
+      const fullParts = this.parts.map((p) => {
+        const def = PARTS_CATALOG[p.type];
+        const pct = (p.fuelPercent ?? 100) / 100;
+        return {
+          ...p,
+          fuel: def.fuelCapacity * pct,
+          xenon: (def.xenonCapacity ?? 0) * pct
+        };
+      });
       const props = computeMassProperties(fullParts);
       const comPt = this.vabToScreen(props.comPxX, props.comPxY, width, height);
 
-      // CoM Marker (classic black/yellow quadrant circle)
       ctx.save();
       ctx.translate(comPt.sx, comPt.sy);
       ctx.beginPath();
@@ -731,16 +834,16 @@ export class VabEditor {
       ctx.fillText('CoM', 11, 3);
       ctx.restore();
 
-      // CoT Marker (Stage 1 engines)
       let thrustSum = 0;
       let cotX = 0;
       let cotY = 0;
       for (const p of this.parts) {
         const def = PARTS_CATALOG[p.type];
         if (def.isEngine && p.stage === 1) {
-          thrustSum += def.thrust;
-          cotX += p.x * def.thrust;
-          cotY += p.y * def.thrust;
+          const t = def.thrust * ((p.thrustLimit ?? 100) / 100);
+          thrustSum += t;
+          cotX += p.x * t;
+          cotY += p.y * t;
         }
       }
       if (thrustSum > 0) {
@@ -753,7 +856,6 @@ export class VabEditor {
         ctx.beginPath();
         ctx.arc(0, 0, 6, 0, Math.PI * 2);
         ctx.stroke();
-        // Upward thrust vector arrow
         ctx.beginPath();
         ctx.moveTo(0, -6);
         ctx.lineTo(0, -28);
@@ -765,6 +867,28 @@ export class VabEditor {
         ctx.fillText('CoT', 10, 3);
         ctx.restore();
       }
+    }
+
+    // Drag-to-Delete Trash Zone in bottom-right corner
+    if (this.isDraggingPart) {
+      ctx.save();
+      const tx = width - 44;
+      const ty = height - 44;
+      ctx.beginPath();
+      ctx.arc(tx, ty, this.isOverTrash ? 32 : 26, 0, Math.PI * 2);
+      ctx.fillStyle = this.isOverTrash
+        ? 'rgba(239, 68, 68, 0.88)'
+        : 'rgba(153, 27, 27, 0.58)';
+      ctx.fill();
+      ctx.strokeStyle = '#fca5a5';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.font = '700 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText('🗑', tx, ty);
+      ctx.restore();
     }
   }
 }
@@ -786,13 +910,13 @@ export function renderPaletteThumbnails(
     card.title = def.description;
 
     const canvas = document.createElement('canvas');
-    canvas.width = 50;
-    canvas.height = 50;
+    canvas.width = 48;
+    canvas.height = 48;
     const cctx = canvas.getContext('2d');
     if (cctx) {
       cctx.save();
-      cctx.translate(25, 25);
-      const scale = Math.min(38 / def.width, 38 / def.height, 0.95);
+      cctx.translate(24, 24);
+      const scale = Math.min(36 / def.width, 36 / def.height, 0.92);
       cctx.scale(scale, scale);
       drawPart(cctx, def);
       cctx.restore();
@@ -805,13 +929,15 @@ export function renderPaletteThumbnails(
         ? `${(def.thrust / 1000).toFixed(0)}kN · ${def.isp}s`
         : def.fuelCapacity > 0
           ? `Fuel ${(def.fuelCapacity / 1000).toFixed(1)}t`
-          : def.reactionTorque > 0
-            ? `${(def.reactionTorque / 1000).toFixed(0)}kN·m`
-            : `Dry ${(def.dryMass / 1000).toFixed(2)}t`;
+          : def.xenonCapacity
+            ? `Xenon ${def.xenonCapacity}kg`
+            : def.electricCapacity
+              ? `${def.electricCapacity} EC`
+              : `Dry ${(def.dryMass / 1000).toFixed(2)}t`;
 
     info.innerHTML = `
       <div class="part-name">${def.name}</div>
-      <div class="part-meta">${statsLine}</div>
+      <div class="part-meta">${statsLine} · $${def.cost}</div>
     `;
 
     card.appendChild(canvas);
