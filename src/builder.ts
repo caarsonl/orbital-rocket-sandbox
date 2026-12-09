@@ -486,13 +486,25 @@ export function renderPaletteThumbnails(container: HTMLElement, onSelect: (type:
     card.appendChild(canvas);
     card.appendChild(info);
 
+    const selectCard = () => {
+      for (const el of Array.from(container.querySelectorAll('.part-card'))) {
+        el.classList.remove('active-drag');
+      }
+      card.classList.add('active-drag');
+      onSelect(type);
+    };
+
     card.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      onSelect(type);
+      selectCard();
+    });
+    card.addEventListener('click', (e) => {
+      e.preventDefault();
+      selectCard();
     });
     card.addEventListener('dragstart', (e) => {
       e.preventDefault();
-      onSelect(type);
+      selectCard();
     });
 
     container.appendChild(card);

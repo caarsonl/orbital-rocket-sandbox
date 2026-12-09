@@ -530,6 +530,54 @@ body {
   background: linear-gradient(90deg, #059669, #34d399);
 }
 
+.sas-badge {
+  border: none;
+  cursor: pointer;
+}
+
+.part-card.active-drag {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4);
+}
+
+.touch-flight-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.touch-row {
+  display: flex;
+  gap: 4px;
+}
+
+.touch-btn {
+  flex: 1;
+  background: rgba(30, 41, 59, 0.92);
+  color: var(--text-main);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 5px;
+  padding: 5px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.touch-btn:active {
+  background: var(--accent-cyan);
+  color: #020617;
+  border-color: var(--accent-cyan);
+}
+
+.touch-btn-accent {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
 .controls-mini {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -564,6 +612,8 @@ kbd {
   color: var(--text-main);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   z-index: 18;
+  text-align: center;
+  max-width: 90%;
 }
 
 .flight-banner.orbit {
@@ -610,7 +660,7 @@ kbd {
 
   .panel-left {
     width: 100%;
-    height: 92px;
+    height: 82px;
     border-right: none;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -624,19 +674,23 @@ kbd {
     flex-direction: row;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 8px;
+    padding: 6px 8px;
   }
 
   .part-card {
     flex-shrink: 0;
-    min-width: 145px;
+    min-width: 148px;
   }
 
   .panel-right {
     width: 100%;
-    max-height: 120px;
+    max-height: 155px;
     border-left: none;
     border-top: 1px solid var(--border-subtle);
+  }
+
+  .panel-right .panel-header {
+    padding: 6px 10px;
   }
 
   .staging-list {
@@ -647,29 +701,42 @@ kbd {
   }
 
   .stage-group {
-    min-width: 135px;
+    min-width: 130px;
     flex-shrink: 0;
+    padding: 6px;
+  }
+
+  .staging-footer {
+    padding: 6px 8px;
   }
 
   .hud-overlay {
     left: 8px;
     bottom: 8px;
     gap: 6px;
+    flex-direction: row;
+    align-items: flex-end;
   }
 
   .navball-card {
-    width: 130px;
-    padding: 6px 8px;
+    width: 118px;
+    padding: 6px;
   }
 
   #navball-canvas {
-    width: 96px;
-    height: 96px;
+    width: 88px;
+    height: 88px;
+  }
+
+  .nav-legend {
+    font-size: 9px;
+    gap: 6px;
   }
 
   .bars-card {
-    width: 190px;
-    padding: 8px;
+    width: 215px;
+    padding: 7px 8px;
+    gap: 6px;
   }
 
   .controls-mini {

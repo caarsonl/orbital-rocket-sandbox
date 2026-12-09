@@ -303,6 +303,107 @@ class GameApp {
       this.triggerNextStage();
     });
 
+    this.canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        e.preventDefault();
+        this.audio.init();
+        const t = e.touches[0];
+        const rect = this.canvas.getBoundingClientRect();
+        const sx = t.clientX - rect.left;
+        const sy = t.clientY - rect.top;
+        if (this.mode === 'VAB') {
+          this.vab.onPointerDown(sx, sy, 0, rect.width, rect.height);
+          for (const el of Array.from(document.querySelectorAll('.part-card.active-drag'))) {
+            el.classList.remove('active-drag');
+          }
+        } else {
+          this.isPanning = true;
+          this.panStartX = t.clientX;
+          this.panStartY = t.clientY;
+        }
+      },
+      { passive: false }
+    );
+
+    this.canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        const rect = this.canvas.getBoundingClientRect();
+        const sx = t.clientX - rect.left;
+        const sy = t.clientY - rect.top;
+        if (this.mode === 'VAB') {
+          this.vab.onPointerMove(sx, sy, rect.width, rect.height);
+        } else if (this.isPanning) {
+          const dx = t.clientX - this.panStartX;
+          const dy = t.clientY - this.panStartY;
+          this.panStartX = t.clientX;
+          this.panStartY = t.clientY;
+          this.manualPanX -= dx / this.camZoom;
+          this.manualPanY += dy / this.camZoom;
+        }
+      },
+      { passive: false }
+    );
+
+    this.canvas.addEventListener('touchend', (e) => {
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = t.clientX - rect.left;
+      const sy = t.clientY - rect.top;
+      if (this.mode === 'VAB') {
+        this.vab.onPointerUp(sx, sy, rect.width, rect.height);
+      } else {
+        this.isPanning = false;
+      }
+    });
+
+    this.hudSas.addEventListener('click', () => {
+      if (!this.playerVessel) return;
+      this.audio.init();
+      this.playerVessel.sasEnabled = !this.playerVessel.sasEnabled;
+      this.audio.playStageClick();
+    });
+
+    const bindHoldKey = (id: string, keyName: string) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const down = (e: Event) => {
+        e.preventDefault();
+        this.audio.init();
+        this.keys.add(keyName);
+      };
+      const up = (e: Event) => {
+        e.preventDefault();
+        this.keys.delete(keyName);
+      };
+      el.addEventListener('mousedown', down);
+      el.addEventListener('mouseup', up);
+      el.addEventListener('mouseleave', up);
+      el.addEventListener('touchstart', down, { passive: false });
+      el.addEventListener('touchend', up, { passive: false });
+      el.addEventListener('touchcancel', up, { passive: false });
+    };
+
+    bindHoldKey('btn-throt-up', 'w');
+    bindHoldKey('btn-throt-down', 's');
+    bindHoldKey('btn-pitch-left', 'a');
+    bindHoldKey('btn-pitch-right', 'd');
+
+    document.getElementById('btn-throt-100')?.addEventListener('click', () => {
+      this.audio.init();
+      if (this.playerVessel) this.playerVessel.throttle = 1;
+    });
+    document.getElementById('btn-throt-0')?.addEventListener('click', () => {
+      this.audio.init();
+      if (this.playerVessel) this.playerVessel.throttle = 0;
+    });
+
     for (const btn of this.warpButtons) {
       btn.addEventListener('click', () => {
         const w = Number(btn.dataset.warp);
