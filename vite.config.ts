@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig, Plugin } from 'vite';
 
 function inlineAssetsPlugin(): Plugin {
@@ -10,6 +12,7 @@ function inlineAssetsPlugin(): Plugin {
       if (!htmlAsset || htmlAsset.type !== 'asset') return;
 
       let html = String(htmlAsset.source);
+      let inlinedJs = '';
 
       for (const [fileName, chunk] of Object.entries(bundle)) {
         if (chunk.type === 'asset' && fileName.endsWith('.css')) {
@@ -24,9 +27,21 @@ function inlineAssetsPlugin(): Plugin {
             `<script[^>]*src=["']\\.?/?${fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*><\\/script>`,
             'g'
           );
-          html = html.replace(scriptTag, `<script defer>\n${chunk.code}\n</script>`);
+          html = html.replace(scriptTag, '');
+          inlinedJs = chunk.code;
           delete bundle[fileName];
         }
+      }
+
+      // Also ensure style.css is inlined in <head> if Vite didn't emit a separate CSS asset
+      const cssPath = path.resolve(process.cwd(), 'style.css');
+      if (!html.includes('<style>') && fs.existsSync(cssPath)) {
+        const rawCss = fs.readFileSync(cssPath, 'utf-8');
+        html = html.replace('</head>', `<style>\n${rawCss}\n</style>\n</head>`);
+      }
+
+      if (inlinedJs) {
+        html = html.replace('</body>', `<script>\n${inlinedJs}\n</script>\n</body>`);
       }
 
       html = html.replace(/ crossorigin/g, '');
